@@ -216,8 +216,8 @@ final class NotebookGraphTests: XCTestCase {
 
     /// A node link without a ModelContext (`Links.makeNode` saves).
     @MainActor
-    private func makeNode(on page: Page, title: String) -> Link {
-        let link = Link(sourcePageID: page.id, destinationPageID: page.id)
+    private func makeNode(on page: Page, title: String) -> Mystnotes.Link {
+        let link = Mystnotes.Link(sourcePageID: page.id, destinationPageID: page.id)
         link.kind = "node"; link.destinationKind = "region"; link.title = title
         return link
     }

@@ -207,7 +207,7 @@ struct ReplayCanvas: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ReplayCanvasView {
         let view = ReplayCanvasView()
-        view.drawingPolicy = .anonymous
+        view.drawingPolicy = .anyInput
         view.isUserInteractionEnabled = false
         view.isScrollEnabled = false
         view.overrideUserInterfaceStyle = .light   // ink colours invert in dark mode otherwise

@@ -88,8 +88,9 @@ final class PageMentionsTests: XCTestCase {
         context.insert(page)
         let block = UUID()
         _ = mention(from: page, to: UUID(), block: block, title: "X", in: context)
+        let before = page.modifiedAt   // Page.init stamps its creation date
         XCTAssertEqual(Links.pruneMentions(forBlock: block, text: "[[X]] renamed elsewhere", on: page, in: context), 0)
-        XCTAssertNil(page.modifiedAt)
+        XCTAssertEqual(page.modifiedAt, before)
     }
 
     @MainActor

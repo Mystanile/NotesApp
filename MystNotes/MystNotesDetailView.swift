@@ -298,7 +298,9 @@ struct NotebookDetailView: View {
         PageStamp(id: currentPage?.id, date: currentPage?.modifiedAt)
     }
 
-    var body: some View {
+    /// The screen and its toolbar; `body` adds the sheets and alerts. Split in
+    /// two because one modifier chain this long is too much for the type checker.
+    private var bodyTop: some View {
         mainContent
         .overlay { searchHighlightOverlay }
         .navigationTitle(notebook.title)
@@ -347,6 +349,10 @@ struct NotebookDetailView: View {
             DispatchQueue.main.async { applyToolState() }
         }
         #endif
+    }
+
+    private var bodyBase: some View {
+        bodyTop
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background || newPhase == .inactive {
                 // The one blocking save: the app may be suspended before an
@@ -406,7 +412,11 @@ struct NotebookDetailView: View {
             Task { await importImage(from: newItem) }
         }
         #endif
-        .toolbar {
+        .toolbar { notebookToolbar }
+    }
+
+    @ToolbarContentBuilder
+    private var notebookToolbar: some ToolbarContent {
 #if targetEnvironment(macCatalyst) || canImport(UIKit)
             ToolbarItem(placement: .principal) {
                 // Hidden while placing an image, as the floating bar is:
@@ -467,96 +477,9 @@ struct NotebookDetailView: View {
                 .accessibilityLabel("All Pages")
                 .help("All Pages")
 
-                Menu {
-                    Button("Save Now") {
-                        saveCurrentPage(force: true)
-                        showSaveConfirmation()
-                    }
-                    Section("Export This Page") {
-                        Button("Save to Photos") { exportPageToPhotos() }
-                        Button("Export as PDF") { exportPageAsPDF() }
-                    }
-                    Section("Export Notebook") {
-                        Button("Export All Pages as PDF") { exportNotebookAsPDF() }
-                    }
-                    Section("Print") {
-                        Button("Print Page") { printPage() }
-                        Button("Print Notebook") { printNotebook() }
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("Share")
+                shareMenu
 
-                Menu {
-                    Menu {
-                        if outline.isEmpty {
-                            Text("Bookmark or name a page from the page strip's menu to list it here.")
-                        }
-                        ForEach(outline, id: \.page.id) { entry in
-                            Button {
-                                jumpToPage(withID: entry.page.id)
-                            } label: {
-                                Label("\(entry.number). \(entry.page.title ?? "Page \(entry.number)")",
-                                      systemImage: entry.page.isBookmarked == true ? "bookmark.fill" : "text.alignleft")
-                            }
-                        }
-                    } label: {
-                        Label("Outline", systemImage: "list.bullet.indent")
-                    }
-                    Button {
-                        enterPresentationMode()
-                    } label: {
-                        Label("Present", systemImage: "play.rectangle")
-                    }
-                    Button {
-                        if let page = currentPage { openReplay(for: page) }
-                    } label: {
-                        Label("Replay Page", systemImage: "play.circle")
-                    }
-                    .disabled(isPresenting || currentPage == nil)
-                    Button {
-                        showingReview = true
-                    } label: {
-                        Label(dueTapeCount > 0 ? "Review (\(dueTapeCount) due)" : "Review",
-                              systemImage: "rectangle.stack")
-                    }
-                    .disabled(isPresenting)
-                    if !tapeCache.isEmpty {
-                        Button {
-                            hideAllTape.toggle()
-                        } label: {
-                            Label(hideAllTape ? "Show All Tape" : "Hide All Tape",
-                                  systemImage: hideAllTape ? "eye" : "eye.slash")
-                        }
-                    }
-                    Button {
-                        promptGoToPage()
-                    } label: {
-                        Label("Go to Page…", systemImage: "arrow.right.doc.on.clipboard")
-                    }
-                    .keyboardShortcut("g", modifiers: .command)
-                    .disabled(isPresenting || sortedPages.count < 2)
-                    Menu {
-                        Section {
-                            ForEach(PageTemplate.options, id: \.id) { option in
-                                Button(option.label) { addPage(type: "paged", template: option.id) }
-                            }
-                        }
-                        Menu("Size: \(newPageSizeLabel)") {
-                            Button("Same as This Page") { newPageAspect = nil }
-                            ForEach(PageGeometry.sizes, id: \.label) { size in
-                                Button(size.label) { newPageAspect = size.aspect }
-                            }
-                        }
-                        Button("Whiteboard") { addPage(type: "whiteboard", template: "blank") }
-                    } label: {
-                        Label("New Page", systemImage: "plus")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel("More")
+                moreMenu
             }
 #else
             // Simplified menu for macOS native placeholder
@@ -568,7 +491,105 @@ struct NotebookDetailView: View {
                 }
             }
 #endif
+    }
+
+    private var shareMenu: some View {
+        Menu {
+            Button("Save Now") {
+                saveCurrentPage(force: true)
+                showSaveConfirmation()
+            }
+            Section("Export This Page") {
+                Button("Save to Photos") { exportPageToPhotos() }
+                Button("Export as PDF") { exportPageAsPDF() }
+            }
+            Section("Export Notebook") {
+                Button("Export All Pages as PDF") { exportNotebookAsPDF() }
+            }
+            Section("Print") {
+                Button("Print Page") { printPage() }
+                Button("Print Notebook") { printNotebook() }
+            }
+        } label: {
+            Image(systemName: "square.and.arrow.up")
         }
+        .accessibilityLabel("Share")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Menu {
+                if outline.isEmpty {
+                    Text("Bookmark or name a page from the page strip's menu to list it here.")
+                }
+                ForEach(outline, id: \.page.id) { entry in
+                    Button {
+                        jumpToPage(withID: entry.page.id)
+                    } label: {
+                        Label("\(entry.number). \(entry.page.title ?? "Page \(entry.number)")",
+                              systemImage: entry.page.isBookmarked == true ? "bookmark.fill" : "text.alignleft")
+                    }
+                }
+            } label: {
+                Label("Outline", systemImage: "list.bullet.indent")
+            }
+            Button {
+                enterPresentationMode()
+            } label: {
+                Label("Present", systemImage: "play.rectangle")
+            }
+            Button {
+                if let page = currentPage { openReplay(for: page) }
+            } label: {
+                Label("Replay Page", systemImage: "play.circle")
+            }
+            .disabled(isPresenting || currentPage == nil)
+            Button {
+                showingReview = true
+            } label: {
+                Label(dueTapeCount > 0 ? "Review (\(dueTapeCount) due)" : "Review",
+                      systemImage: "rectangle.stack")
+            }
+            .disabled(isPresenting)
+            if !tapeCache.isEmpty {
+                Button {
+                    hideAllTape.toggle()
+                } label: {
+                    Label(hideAllTape ? "Show All Tape" : "Hide All Tape",
+                          systemImage: hideAllTape ? "eye" : "eye.slash")
+                }
+            }
+            Button {
+                promptGoToPage()
+            } label: {
+                Label("Go to Page…", systemImage: "arrow.right.doc.on.clipboard")
+            }
+            .keyboardShortcut("g", modifiers: .command)
+            .disabled(isPresenting || sortedPages.count < 2)
+            Menu {
+                Section {
+                    ForEach(PageTemplate.options, id: \.id) { option in
+                        Button(option.label) { addPage(type: "paged", template: option.id) }
+                    }
+                }
+                Menu("Size: \(newPageSizeLabel)") {
+                    Button("Same as This Page") { newPageAspect = nil }
+                    ForEach(PageGeometry.sizes, id: \.label) { size in
+                        Button(size.label) { newPageAspect = size.aspect }
+                    }
+                }
+                Button("Whiteboard") { addPage(type: "whiteboard", template: "blank") }
+            } label: {
+                Label("New Page", systemImage: "plus")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More")
+    }
+
+    var body: some View {
+        bodyBase
         .sheet(isPresented: $showingPageGrid) {
             PageGridView(pages: sortedPages, documentsByPageID: documentsByPageID,
                          transclusionsByPageID: Self.thumbnailTransclusions(hosts: sortedPages, links: allLinks,

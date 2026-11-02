@@ -141,12 +141,13 @@ final class TapeReviewTests: XCTestCase {
         let tape = Links.makeTape(on: pages[0], strokeIDs: ["A"], anchor: anchor, in: context, now: t0)
         let later = t0.addingTimeInterval(500)
         let state = ReviewScheduler.next(state: nil, grade: .good, now: later)
+        let otherBefore = pages[1].modifiedAt   // Page.init stamps its creation date
 
         Links.setReviewState(tape, state, in: context, now: later)
 
         XCTAssertEqual(ReviewScheduler.decode(tape.reviewState), state)
         XCTAssertEqual(pages[0].modifiedAt, later)
-        XCTAssertNil(pages[1].modifiedAt, "only the source page")
+        XCTAssertEqual(pages[1].modifiedAt, otherBefore, "only the source page")
     }
 
     func testRemoveTape_marksThePage_andUndoRestoresIdentityAndSchedule() throws {

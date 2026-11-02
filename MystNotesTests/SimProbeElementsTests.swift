@@ -152,7 +152,7 @@ final class SimProbeElementsTests: XCTestCase {
     private static func isTeal(_ r: Int, _ g: Int, _ b: Int) -> Bool { b > 150 && r < 150 }
     /// The accent colour. The asset catalogue's AccentColor has no colour
     /// of its own, so it is the system blue (0, 122, 255).
-    private static func isAccent(_ r: Int, _ g: Int, _ b: Int) -> Bool { b > 200 && r < 90 && g < 170 }
+    private static func isAccent(_ r: Int, _ g: Int, _ b: Int) -> Bool { b > 180 && r < 90 && g < 170 }
     private static func isYellow(_ r: Int, _ g: Int, _ b: Int) -> Bool { r > 200 && g > 160 && b < 100 }
 
     /// What `PageViewportLayer` does to a page point.

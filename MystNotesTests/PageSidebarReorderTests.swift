@@ -109,7 +109,7 @@ final class PageSidebarReorderTests: XCTestCase {
         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 107), frames: frames))
         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 5, y: 50), frames: frames))
         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 400), frames: frames))
-        XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: .nan), frames: frames))
+        XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: CGFloat.nan), frames: frames))
         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 50), frames: [:]))
     }
 

@@ -83,10 +83,12 @@ final class StrokeReplayTests: XCTestCase {
     }
 
     func testTruncation_keepsPointsUpToTime() {
-        let s = stroke(offsets: [0, 0.1, 0.2, 0.3, 0.4])
-        XCTAssertEqual(ReplayTruncation.pointCount(in: s.path, upTo: 0.25), 3)
-        XCTAssertEqual(ReplayTruncation.truncated(s, upTo: 0.25)?.path.count, 3)
-        XCTAssertEqual(ReplayTruncation.truncated(s, upTo: 0.3)?.path.count, 4)
+        // Offsets exact in binary: PencilKit keeps timeOffset at lower
+        // precision, so 0.3 reads back a hair above 0.3.
+        let s = stroke(offsets: [0, 0.125, 0.25, 0.375, 0.5])
+        XCTAssertEqual(ReplayTruncation.pointCount(in: s.path, upTo: 0.3), 3)
+        XCTAssertEqual(ReplayTruncation.truncated(s, upTo: 0.3)?.path.count, 3)
+        XCTAssertEqual(ReplayTruncation.truncated(s, upTo: 0.375)?.path.count, 4)
         XCTAssertEqual(ReplayTruncation.truncated(s, upTo: 10)?.path.count, 5)
     }
 

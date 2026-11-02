@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 // MARK: - Which nodes have lost their ink
 

@@ -80,7 +80,7 @@ struct AISettingsView: View {
                 Text("Featherless (text)")
             } footer: {
                 if let url = URL(string: "https://featherless.ai") {
-                    Link("Get a key at featherless.ai", destination: url)
+                    SwiftUI.Link("Get a key at featherless.ai", destination: url)
                 }
             }
 
@@ -123,7 +123,7 @@ struct AISettingsView: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Without a key, Read Aloud uses your device's built-in voice.")
                     if let url = URL(string: "https://elevenlabs.io") {
-                        Link("Get a key at elevenlabs.io", destination: url)
+                        SwiftUI.Link("Get a key at elevenlabs.io", destination: url)
                     }
                 }
             }

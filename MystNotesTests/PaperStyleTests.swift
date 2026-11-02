@@ -76,8 +76,12 @@ final class PaperStyleTests: XCTestCase {
         let normal = try rowsWithInk(.standard)
         let narrow = try rowsWithInk(PaperStyle(color: .white, spacing: .narrow))
         let wide = try rowsWithInk(PaperStyle(color: .white, spacing: .wide))
-        XCTAssertGreaterThan(narrow.count, normal.count)
-        XCTAssertLessThan(wide.count, normal.count)
+        // Count lines, not rows: a 1 pt line at a fractional y covers one
+        // or two pixel rows depending on antialiasing.
+        func lines(_ rows: [Int]) -> Int { rows.enumerated().filter { $0.offset == 0 || rows[$0.offset - 1] != $0.element - 1 }.count }
+        XCTAssertEqual(lines(normal), 6)
+        XCTAssertGreaterThan(lines(narrow), lines(normal))
+        XCTAssertLessThan(lines(wide), lines(normal))
     }
 
     /// Dark paper exports on white: the corner pixel is white, not #1E1F24.
