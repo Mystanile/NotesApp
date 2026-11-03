@@ -57,6 +57,18 @@ The user listed 16 items and left Claude to work alone for the day. Decisions:
 - Custom templates: import a PDF as templates, add a page from one.
 - Battery: the app should not wake in the background (watchdog parked, folder presenter removed).
 
+### Nov 3, 2026: first iPad pass on the agenttest copy (`0ec6539`)
+
+The user's report and what changed. All [tests only] until the user checks the new build on the iPad.
+- Sidebar reorder never lifted a page, and library Arrange never dragged. Both are now `List` + `.onMove` (system reorder). The hover "+" between sidebar pages is gone.
+- Sidebar resize line: too thin (12 pt). The grab area now reaches 16 pt into the sidebar, never over the canvas. It shook while dragging because the gesture measured in the grabber's own moving space; it is `.global` now.
+- Rainbow colour swatch: taps went to the swatch above. It is the visible system `ColorPicker` now.
+- All Pages hold menu had only Move to Start/End. It has Open, Duplicate, Copy, Export, the moves and Delete.
+- New Notebook sheet redesigned: cover preview, title, a paper row with custom templates and Import PDF as Template, cover colours.
+- Ruler resets its position on page turn. PencilKit has no API for the ruler's position. The user accepted it as is.
+- The user did not understand nodes, the maps, the AI buttons or Cmd-G. Nothing in the app explains them. A "What's new" tips screen is suggested, not started.
+- The user stopped at item 16 of the test list. Items 17 to 45 are still owed.
+
 ### Done on Nov 2, 2026 (all [not built]: written and syntax-checked, never compiled)
 
 - [x] Shape tool: lines and arrows keep the pen's start and end, no angle snapping (`560678d`).
