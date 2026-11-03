@@ -60,7 +60,8 @@ The user listed 16 items and left Claude to work alone for the day. Decisions:
 ### Nov 3, 2026: first iPad pass on the agenttest copy (`0ec6539`)
 
 The user's report and what changed. All [tests only] until the user checks the new build on the iPad.
-- Sidebar reorder never lifted a page, and library Arrange never dragged. Both are now `List` + `.onMove` (system reorder). The hover "+" between sidebar pages is gone.
+- Library Arrange never dragged. It is now a `List` + `.onMove`. Not checked on the iPad yet.
+- Sidebar: rewritten as a `List` + `.onMove`, then reverted the same day. The list did not lift a page, and the touch lock-out came back (a finger could not move the page until the Pencil touched it). A simulator probe showed that a SwiftUI `List` with `.onMove` installs `UIDragInteraction`, `UIDropInteraction` and `_UIDragLiftGestureRecognizer`, in edit mode too. The custom sidebar (no system drag) had no lock-out on the iPad, and the user reported its reorder working. Keep system drag-and-drop out of the notebook screen. Mechanism not proven.
 - Sidebar resize line: too thin (12 pt). The grab area now reaches 16 pt into the sidebar, never over the canvas. It shook while dragging because the gesture measured in the grabber's own moving space; it is `.global` now.
 - Rainbow colour swatch: taps went to the swatch above. It is the visible system `ColorPicker` now.
 - All Pages hold menu had only Move to Start/End. It has Open, Duplicate, Copy, Export, the moves and Delete.

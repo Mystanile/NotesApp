@@ -1286,8 +1286,8 @@ struct NotebookDetailView: View {
         // Lazy, emphatically: a plain VStack builds every page's thumbnail
         // the moment the notebook opens, and each one decodes that page's
         // ink record and rasterizes its background. A 200-page notebook did
-        // all 200 before showing anything. `PageSidebarReorderList` is a
-        // List, which is lazy, and owns reordering (see PageSidebarReorder.swift).
+        // all 200 before showing anything. `PageSidebarReorderList` keeps the
+        // LazyVStack and owns reordering (see PageSidebarReorder.swift).
         let documents = documentsByPageID
         // Resolved once for the whole strip, not per cell (a cell fetching
         // them would be a query per cell).
@@ -1301,8 +1301,9 @@ struct NotebookDetailView: View {
             pages: sortedPages,
             currentIndex: currentPageIndex,
             onMove: { id, target in movePage(withID: id, to: target) },
+            onInsertAfter: { page in addPage(like: page) },
             scrollToCurrent: { proxy in scrollSidebarToCurrentPage(proxy) },
-            cell: { index, page in
+            cell: { index, page, reordering in
                 let aspect = PageGeometry.aspectRatio(page.aspectRatio)
                 Button {
                     jumpToPage(at: index)
@@ -1328,6 +1329,16 @@ struct NotebookDetailView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
+                            .overlay(alignment: .trailing) {
+                                // The reorder handle (Reorder mode only).
+                                if reordering {
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.trailing, 4)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                     }
                 }
                 .buttonStyle(.plain)
