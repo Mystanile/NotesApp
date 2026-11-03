@@ -434,26 +434,18 @@ private struct ColorSection: View {
             get: { selection },
             set: { selection = $0; pendingHex = $0.toHex() }
         )
-        return ZStack {
-            Circle()
-                .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                .frame(width: Metrics.swatch, height: Metrics.swatch)
-                .overlay(Image(systemName: "plus").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 1))
-                .overlay {
-                    if isCustomSelected {
-                        Circle().strokeBorder(Palette.selectionRing, lineWidth: 2.5).padding(-5)
-                    }
+        // The system picker, visible: it already draws as a rainbow ring. A
+        // near-invisible picker over a drawn rainbow lost its taps to the
+        // swatch above it on the iPad (Nov 3, 2026).
+        return ColorPicker("Custom colour", selection: binding, supportsOpacity: false)
+            .labelsHidden()
+            .overlay {
+                if isCustomSelected {
+                    Circle().strokeBorder(Palette.selectionRing, lineWidth: 2.5).padding(-5)
+                        .allowsHitTesting(false)
                 }
-            ColorPicker("Custom colour", selection: binding, supportsOpacity: false)
-                .labelsHidden()
-                .scaleEffect(1.6)
-                .opacity(0.02)
-        }
-        .frame(width: Metrics.minHitTarget, height: Metrics.minHitTarget)
-        .clipShape(Circle())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Custom colour")
+            }
+            .frame(width: Metrics.minHitTarget, height: Metrics.minHitTarget)
     }
 }
 

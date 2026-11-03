@@ -415,87 +415,6 @@ struct LibraryGripBadge: View {
     }
 }
 
-enum LibraryHaptics {
-    static func lift() {
-        #if canImport(UIKit)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        #endif
-    }
-
-    static func drop() {
-        #if canImport(UIKit)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        #endif
-    }
-}
-
-/// Everything one reorderable section (the notebooks, or the folders)
-/// shares while an item is being dragged: the id in the air, the order as
-/// it looks right now, and what to do when it lands. Nothing is written
-/// to the model until the drop; `commit` gets the final order and the id
-/// that moved.
-struct LibraryReorderContext {
-    var baseOrder: [UUID]
-    var draggingID: Binding<UUID?>
-    var liveOrder: Binding<[UUID]?>
-    var commit: ([UUID], UUID) -> Void
-}
-
-/// Live reordering: entering another cell moves the dragged one into its
-/// place (the others animate aside); the drop commits.
-struct LibraryReorderDelegate: DropDelegate {
-    /// nil for the section's container, which only commits (a drop in the
-    /// gap between cells).
-    let targetID: UUID?
-    let context: LibraryReorderContext
-
-    func dropEntered(info: DropInfo) {
-        guard let target = targetID,
-              let moving = context.draggingID.wrappedValue, moving != target,
-              var ids = context.liveOrder.wrappedValue,
-              let from = ids.firstIndex(of: moving), let to = ids.firstIndex(of: target) else { return }
-        ids.remove(at: from)
-        ids.insert(moving, at: to)
-        withAnimation(Motion.snappy) { context.liveOrder.wrappedValue = ids }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        defer {
-            context.draggingID.wrappedValue = nil
-            context.liveOrder.wrappedValue = nil
-        }
-        guard let moving = context.draggingID.wrappedValue,
-              let ids = context.liveOrder.wrappedValue else { return false }
-        LibraryHaptics.drop()
-        context.commit(ids, moving)
-        return true
-    }
-}
-
-/// Makes a cell draggable and a drop target for its section. Used only
-/// while arranging.
-struct LibraryReorderModifier: ViewModifier {
-    let id: UUID
-    let context: LibraryReorderContext
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(context.draggingID.wrappedValue == id ? 0.35 : 1)
-            .animation(Motion.quick, value: context.draggingID.wrappedValue == id)
-            .onDrag {
-                LibraryHaptics.lift()
-                context.draggingID.wrappedValue = id
-                context.liveOrder.wrappedValue = context.baseOrder
-                return NSItemProvider(object: id.uuidString as NSString)
-            }
-            .onDrop(of: [UTType.plainText], delegate: LibraryReorderDelegate(targetID: id, context: context))
-    }
-}
-
 /// VoiceOver's way to reorder: "Move Earlier" / "Move Later" in the actions rotor.
 struct LibraryMoveActionsModifier: ViewModifier {
     let enabled: Bool
@@ -513,30 +432,7 @@ struct LibraryMoveActionsModifier: ViewModifier {
     }
 }
 
-/// The section's container as a drop target, so a drop in the gap between
-/// cells still lands. Only while arranging.
-struct LibraryContainerDropModifier: ViewModifier {
-    let enabled: Bool
-    let context: LibraryReorderContext
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.onDrop(of: [UTType.plainText], delegate: LibraryReorderDelegate(targetID: nil, context: context))
-        } else {
-            content
-        }
-    }
-}
-
 extension View {
-    func libraryReorderContainer(enabled: Bool, context: LibraryReorderContext) -> some View {
-        modifier(LibraryContainerDropModifier(enabled: enabled, context: context))
-    }
-
-    func libraryReorderable(id: UUID, context: LibraryReorderContext) -> some View {
-        modifier(LibraryReorderModifier(id: id, context: context))
-    }
-
     func libraryMoveActions(enabled: Bool, earlier: @escaping () -> Void, later: @escaping () -> Void) -> some View {
         modifier(LibraryMoveActionsModifier(enabled: enabled, earlier: earlier, later: later))
     }

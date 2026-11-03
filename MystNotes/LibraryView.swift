@@ -75,10 +75,6 @@ struct LibraryView: View {
     @State private var selection = LibrarySelection()
     @State private var showingBulkMovePicker = false
     @State private var confirmingBulkDelete = false
-    @State private var draggingNotebookID: UUID?
-    @State private var liveNotebookOrder: [UUID]?
-    @State private var draggingFolderID: UUID?
-    @State private var liveFolderOrder: [UUID]?
 
     /// Identifiable wrapper so a finished PDF can drive a `.sheet(item:)`.
     private struct PDFExport: Identifiable {
@@ -108,7 +104,7 @@ struct LibraryView: View {
     private var folders: [Folder] {
         let positions = AppSettings.decodeFolderOrder(folderOrderData)
         let sorted = LibrarySort.sorted(levelFolders, by: sortOrder) { Self.sortItem(for: $0, positions: positions) }
-        return arranged(sorted, live: liveFolderOrder) { $0.id }
+        return sorted
     }
 
     /// A folder has no dates of its own; it takes its contents': created is
@@ -142,14 +138,6 @@ struct LibraryView: View {
                         manualOrder: notebook.manualOrder)
     }
 
-    /// `items` in the order a drag in progress has put them in. Anything
-    /// that doesn't line up (an item arrived mid-drag) falls back to `items`.
-    private func arranged<T>(_ items: [T], live: [UUID]?, id: (T) -> UUID) -> [T] {
-        guard let live else { return items }
-        let byID = Dictionary(items.map { (id($0), $0) }, uniquingKeysWith: { first, _ in first })
-        let ordered = live.compactMap { byID[$0] }
-        return ordered.count == items.count ? ordered : items
-    }
 
     /// Every notebook the library lists - the page-templates notebook
     /// (`role == "templates"`) is managed from Page Templates instead.
@@ -163,7 +151,7 @@ struct LibraryView: View {
 
     private var notebooks: [Notebook] {
         let sorted = LibrarySort.sorted(levelNotebooks, by: sortOrder) { Self.sortItem(for: $0) }
-        return arranged(sorted, live: liveNotebookOrder) { $0.id }
+        return sorted
     }
 
     /// The most recently touched notebooks across the whole library
@@ -305,6 +293,10 @@ struct LibraryView: View {
     }
 
     private var libraryContent: some View {
+        Group {
+        if arrangeActive {
+            arrangeList
+        } else {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 if parentFolder == nil && !favoriteNotebooks.isEmpty {
@@ -338,13 +330,11 @@ struct LibraryView: View {
 
                 if !folders.isEmpty {
                     section("Folders") {
-                        let context = folderReorder
                         itemLayout(gridSpacing: Space.l) {
                             ForEach(folders, id: \.id) { folder in
-                                folderItem(folder, context: context)
+                                folderItem(folder)
                             }
                         }
-                        .libraryReorderContainer(enabled: arrangeActive, context: context)
                     }
                 }
 
@@ -353,14 +343,12 @@ struct LibraryView: View {
                         let previewArtwork = ImportedDocument.stacksByPage(allImportedDocuments)
                         let dueCounts = notebookDueCounts(for: notebooks)
                         let transclusions = previewTransclusions(for: notebooks)
-                        let context = notebookReorder
                         itemLayout(gridSpacing: Space.xl) {
                             ForEach(notebooks, id: \.id) { notebook in
                                 notebookItem(notebook, previewArtwork: previewArtwork, transclusions: transclusions,
-                                             dueCounts: dueCounts, context: context)
+                                             dueCounts: dueCounts)
                             }
                         }
-                        .libraryReorderContainer(enabled: arrangeActive, context: context)
                     }
                 }
 
@@ -371,6 +359,8 @@ struct LibraryView: View {
             .padding(.horizontal, Space.l)
             .padding(.top, Space.s)
             .padding(.bottom, Space.xxl)
+        }
+        }
         }
         .navigationTitle(isSelecting ? selectionTitle : (parentFolder?.name ?? "My Library"))
         .safeAreaInset(edge: .bottom) {
@@ -481,8 +471,9 @@ struct LibraryView: View {
             notebookToOpen = createdNotebook
             createdNotebook = nil
         }) {
-            NewNotebookSheet { title, template, cover in
-                createNotebook(title: title, template: template, coverStyle: cover)
+            NewNotebookSheet(templates: PageTemplates.templates(in: storedNotebooks),
+                             artwork: ImportedDocument.stacksByPage(allImportedDocuments)) { title, template, cover, custom in
+                createNotebook(title: title, template: template, coverStyle: cover, customTemplate: custom)
             }
         }
         .sheet(isPresented: $showingMap, onDismiss: {
@@ -575,7 +566,7 @@ struct LibraryView: View {
     /// (Whether a drag and a context menu can share one long press on the
     /// iPad is not verified, which is why dragging is a mode.)
     @ViewBuilder
-    private func folderItem(_ folder: Folder, context: LibraryReorderContext) -> some View {
+    private func folderItem(_ folder: Folder) -> some View {
         if isSelecting {
             Button {
                 selection.toggleFolder(folder.id)
@@ -585,10 +576,6 @@ struct LibraryView: View {
             }
             .buttonStyle(LibraryCellButtonStyle())
             .accessibilityAddTraits(selection.containsFolder(folder.id) ? .isSelected : [])
-        } else if arrangeActive {
-            folderCell(folder, showsGrip: true)
-                .libraryReorderable(id: folder.id, context: context)
-                .libraryMoveActions(enabled: true, earlier: { moveFolder(folder, by: -1) }, later: { moveFolder(folder, by: 1) })
         } else {
             NavigationLink(value: folder) {
                 folderCell(folder, showsGrip: false)
@@ -611,7 +598,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func notebookItem(_ notebook: Notebook, previewArtwork: [UUID: [ImportedDocument]],
                               transclusions: [UUID: [PageElements.Transclusion]],
-                              dueCounts: [UUID: Int], context: LibraryReorderContext) -> some View {
+                              dueCounts: [UUID: Int]) -> some View {
         if isSelecting {
             Button {
                 selection.toggleNotebook(notebook.id)
@@ -622,10 +609,6 @@ struct LibraryView: View {
             }
             .buttonStyle(LibraryCellButtonStyle())
             .accessibilityAddTraits(selection.containsNotebook(notebook.id) ? .isSelected : [])
-        } else if arrangeActive {
-            notebookCell(notebook, previewArtwork: previewArtwork, transclusions: transclusions, dueCount: dueCounts[notebook.id] ?? 0, showsGrip: true)
-                .libraryReorderable(id: notebook.id, context: context)
-                .libraryMoveActions(enabled: true, earlier: { moveNotebook(notebook, by: -1) }, later: { moveNotebook(notebook, by: 1) })
         } else {
             NavigationLink(value: notebook) {
                 notebookCell(notebook, previewArtwork: previewArtwork, transclusions: transclusions, dueCount: dueCounts[notebook.id] ?? 0, showsGrip: false)
@@ -772,24 +755,40 @@ struct LibraryView: View {
 
     // MARK: Custom order
 
-    private var notebookReorder: LibraryReorderContext {
-        LibraryReorderContext(baseOrder: notebooks.map { $0.id },
-                              draggingID: $draggingNotebookID, liveOrder: $liveNotebookOrder,
-                              commit: { ids, moved in commitNotebookOrder(ids, moved: moved) })
+    /// Arrange mode (Nov 3, 2026): a list with the system's own reorder
+    /// handles. It replaced drag-and-drop on the grid, which never lifted a
+    /// cell on the iPad.
+    private var arrangeList: some View {
+        List {
+            if !folders.isEmpty {
+                Section("Folders") {
+                    ForEach(folders, id: \.id) { FolderRowView(folder: $0) }
+                        .onMove { moveRows(folders.map(\.id), $0, $1, commit: commitFolderOrder) }
+                }
+            }
+            if !notebooks.isEmpty {
+                let dueCounts = notebookDueCounts(for: notebooks)
+                Section("Notebooks") {
+                    ForEach(notebooks, id: \.id) { NotebookRowView(notebook: $0, dueCount: dueCounts[$0.id] ?? 0) }
+                        .onMove { moveRows(notebooks.map(\.id), $0, $1, commit: commitNotebookOrder) }
+                }
+            }
+        }
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
     }
 
-    private var folderReorder: LibraryReorderContext {
-        LibraryReorderContext(baseOrder: folders.map { $0.id },
-                              draggingID: $draggingFolderID, liveOrder: $liveFolderOrder,
-                              commit: { ids, moved in commitFolderOrder(ids, moved: moved) })
+    private func moveRows(_ ids: [UUID], _ source: IndexSet, _ destination: Int,
+                          commit: ([UUID], UUID) -> Void) {
+        guard let from = source.first, ids.indices.contains(from) else { return }
+        var order = ids
+        order.move(fromOffsets: source, toOffset: destination)
+        commit(order, ids[from])
     }
 
     private func endArranging() {
         isArranging = false
-        draggingNotebookID = nil
-        liveNotebookOrder = nil
-        draggingFolderID = nil
-        liveFolderOrder = nil
     }
 
     /// Picks a sort key. The first switch to Custom numbers this level in
@@ -1161,14 +1160,20 @@ struct LibraryView: View {
         return notebook
     }
 
-    private func createNotebook(title: String, template: String, coverStyle: String) {
+    private func createNotebook(title: String, template: String, coverStyle: String, customTemplate: Page?) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmed.isEmpty ? "Untitled Notebook" : trimmed
         let notebook = Notebook(title: title, coverStyle: coverStyle, folder: parentFolder)
-        let firstPage = Page(index: 0, type: "paged", template: template, notebook: notebook)
-        notebook.pages = [firstPage]
         modelContext.insert(notebook)
-        modelContext.insert(firstPage)
+        if let customTemplate {
+            // The same copy the page strip's template menu makes.
+            PageTemplates.insertPage(copyingPaperOf: customTemplate, into: notebook, at: 0,
+                                     paperOnly: false, in: modelContext)
+        } else {
+            let firstPage = Page(index: 0, type: "paged", template: template, notebook: notebook)
+            notebook.pages = [firstPage]
+            modelContext.insert(firstPage)
+        }
         save()
         createdNotebook = notebook
     }
@@ -1433,60 +1438,150 @@ private struct SearchableModifier: ViewModifier {
 /// alert because an alert can hold text fields and buttons only, and the
 /// paper used to be whatever Settings said with no say at creation.
 private struct NewNotebookSheet: View {
-    var onCreate: (_ title: String, _ template: String, _ coverStyle: String) -> Void
+    var templates: [Page]
+    var artwork: [UUID: [ImportedDocument]]
+    var onCreate: (_ title: String, _ template: String, _ coverStyle: String, _ customTemplate: Page?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var template = AppSettings.defaultTemplate
+    @State private var customTemplate: Page?
     @State private var coverStyle = "default"
+    @State private var managingTemplates = false
 
     var body: some View {
         NavigationStack {
-            Form {
-                TextField("Notebook title", text: $title)
-                Picker("First Page", selection: $template) {
-                    ForEach(PageTemplate.options, id: \.id) { option in
-                        Text(option.label).tag(option.id)
-                    }
-                }
-                .pickerStyle(.segmented)
-                HStack {
-                    Text("Cover")
-                    Spacer()
-                    ForEach(LibraryView.coverStyleOptions, id: \.name) { option in
-                        Button {
-                            coverStyle = option.name
-                        } label: {
-                            Circle()
-                                .fill(NotebookCoverView.color(for: option.name))
-                                .frame(width: 28, height: 28)
-                                .overlay {
-                                    if coverStyle == option.name {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(.white)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    cover.frame(maxWidth: .infinity)
+                    TextField("Notebook title", text: $title)
+                        .textFieldStyle(.roundedBorder)
+                    Text("Paper").font(.headline)
+                    paperRow
+                    Text("Cover").font(.headline)
+                    HStack(spacing: Space.m) {
+                        ForEach(LibraryView.coverStyleOptions, id: \.name) { option in
+                            Button {
+                                coverStyle = option.name
+                            } label: {
+                                Circle()
+                                    .fill(NotebookCoverView.color(for: option.name))
+                                    .frame(width: 32, height: 32)
+                                    .overlay {
+                                        if coverStyle == option.name {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
                                     }
-                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(option.label)
+                            .accessibilityAddTraits(coverStyle == option.name ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(option.label)
-                        .accessibilityAddTraits(coverStyle == option.name ? .isSelected : [])
                     }
                 }
+                .padding(Space.l)
             }
             .navigationTitle("New Notebook")
+            .navigationBarTitleDisplayMode(.inline)
+            // A template deleted in Manage Templates must not stay picked:
+            // Create would copy a deleted model.
+            .onChange(of: templates.map(\.id)) { _, ids in
+                if let picked = customTemplate?.id, !ids.contains(picked) { customTemplate = nil }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
-                        onCreate(title, template, coverStyle)
+                        onCreate(title, template, coverStyle, customTemplate)
                         dismiss()
                     }
                 }
             }
+            // Import PDF as Template is PageTemplatesView's own flow, in its
+            // own sheet, so it keeps the one `.fileImporter` it has.
+            .sheet(isPresented: $managingTemplates) {
+                NavigationStack {
+                    PageTemplatesView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { managingTemplates = false }
+                            }
+                        }
+                }
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+    }
+
+    private var cover: some View {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RoundedRectangle(cornerRadius: Radius.m, style: .continuous)
+            .fill(NotebookCoverView.color(for: coverStyle))
+            .frame(width: 120, height: 160)
+            .overlay {
+                Text(trimmed.isEmpty ? "Untitled Notebook" : trimmed)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(Space.s)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var paperRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Space.m) {
+                ForEach(PageTemplate.options, id: \.id) { option in
+                    tile(label: option.label, selected: customTemplate == nil && template == option.id) {
+                        PageBackgroundView(template: option.id)
+                            .frame(width: 72, height: 96)
+                    } action: {
+                        template = option.id
+                        customTemplate = nil
+                    }
+                }
+                ForEach(templates, id: \.id) { page in
+                    tile(label: PageTemplates.displayName(page), selected: customTemplate?.id == page.id) {
+                        PageThumbnailView(page: page, importedDocuments: artwork[page.id] ?? [], height: 96)
+                    } action: {
+                        customTemplate = page
+                    }
+                }
+                tile(label: "Import PDF as Template", selected: false) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.title2)
+                        .frame(width: 72, height: 96)
+                        .background(Color.primary.opacity(0.05))
+                } action: {
+                    managingTemplates = true
+                }
+            }
+            .padding(2)
+        }
+    }
+
+    private func tile<Content: View>(label: String, selected: Bool,
+                                     @ViewBuilder content: () -> Content,
+                                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: Space.xs) {
+                content()
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.s, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
+                        .strokeBorder(selected ? Palette.selectionRing : Color.gray.opacity(0.3),
+                                      lineWidth: selected ? 3 : 1))
+                Text(label)
+                    .font(.caption2)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 72)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

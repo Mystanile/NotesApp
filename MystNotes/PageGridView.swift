@@ -91,7 +91,7 @@ struct PageGridView: View {
                     dismiss()
                     onDelete(ids)
                 }
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { if !selecting { selection.clear() } }
             } message: {
                 Text("Delete \(selection.count) \(selection.count == 1 ? "page" : "pages")? They go to the trash and can be restored for 30 days.")
             }
@@ -157,11 +157,27 @@ struct PageGridView: View {
         .accessibilityValue(isCurrent ? "Current page" : "")
         .accessibilityAddTraits(selecting && isPicked ? [.isButton, .isSelected] : .isButton)
         .contextMenu {
+            // The same actions as the selection bar, for one page. Before
+            // Nov 3, 2026 this held only the two moves, which read as broken.
+            Button("Open", systemImage: "doc.text") { dismiss(); onOpen(page.id) }
+            Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate([page.id]) }
+            Button("Copy to Notebook\u{2026}", systemImage: "doc.on.doc") { dismiss(); onCopyTo([page.id]) }
+            Button("Export", systemImage: "square.and.arrow.up") { dismiss(); onExport([page.id]) }
             if let onMove {
-                Button("Move to Start", systemImage: "arrow.up.to.line") { onMove(page.id, 0) }
-                    .disabled(index == 0)
-                Button("Move to End", systemImage: "arrow.down.to.line") { onMove(page.id, pages.count - 1) }
-                    .disabled(index == pages.count - 1)
+                Section {
+                    Button("Move to Start", systemImage: "arrow.up.to.line") { onMove(page.id, 0) }
+                        .disabled(index == 0)
+                    Button("Move to End", systemImage: "arrow.down.to.line") { onMove(page.id, pages.count - 1) }
+                        .disabled(index == pages.count - 1)
+                }
+            }
+            // Not while selecting: it would replace the selection.
+            if pages.count > 1 && !selecting {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    selection.clear()
+                    selection.toggle(page.id)
+                    confirmingDelete = true
+                }
             }
         }
     }
