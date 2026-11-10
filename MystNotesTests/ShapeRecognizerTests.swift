@@ -267,38 +267,72 @@ final class ShapeRecognizerTests: XCTestCase {
         XCTAssertEqual(stroke.ink.inkType, .pen)
     }
 
-    // MARK: - Lines keep the pen's ends (no axis snap since Nov 2, 2026)
+    // MARK: - Lines keep the pen's ends, with a 6° pull onto level and upright (Nov 9, 2026)
 
-    func testLine_nearlyHorizontal_keepsThePensStartAndEnd() {
-        var rng = Jitter(seed: 21)
-        // Drawn 4 degrees off horizontal: it used to be rotated onto the axis,
-        // which moved both ends. Now it starts and ends where the pen did.
-        let points = (0...80).map { i -> CGPoint in
+    private func jitteredLine(degrees: CGFloat, seed: UInt64, length: CGFloat = 300) -> [CGPoint] {
+        var rng = Jitter(seed: seed)
+        let angle = degrees * .pi / 180
+        return (0...80).map { i -> CGPoint in
             let t = CGFloat(i) / 80
-            let x = 60 + 300 * t
-            return CGPoint(x: x + rng.next(0.8), y: 200 + 300 * t * tan(4 * .pi / 180) + rng.next(0.8))
+            return CGPoint(x: 60 + length * t * cos(angle) + rng.next(0.8),
+                           y: 200 + length * t * sin(angle) + rng.next(0.8))
         }
+    }
+
+    func testLine_nearlyHorizontal_snapsLevel_andKeepsItsStartAndSpan() {
+        // 4 degrees off horizontal: made level. The start does not move and
+        // the end stays under where the pen stopped.
+        let points = jitteredLine(degrees: 4, seed: 21)
         let shape = ShapeRecognizer.recognize(points)
         XCTAssertEqual(shape?.kind, .line)
         let outline = shape!.outline
         XCTAssertEqual(outline.count, 2)
         XCTAssertEqual(outline[0].x, points[0].x, accuracy: 0.01)
         XCTAssertEqual(outline[0].y, points[0].y, accuracy: 0.01)
-        XCTAssertEqual(outline[1].x, points[points.count - 1].x, accuracy: 0.01)
-        XCTAssertEqual(outline[1].y, points[points.count - 1].y, accuracy: 0.01)
-        XCTAssertNotEqual(outline[0].y, outline[1].y, accuracy: 1, "a 4° line is not forced horizontal")
+        XCTAssertEqual(outline[1].x, points[points.count - 1].x, accuracy: 0.01, "the end keeps its place along the line")
+        XCTAssertEqual(outline[1].y, outline[0].y, accuracy: 0.001, "a 4° line is made level")
     }
 
-    func testLine_nearlyVertical_isNotForcedVertical() {
-        var rng = Jitter(seed: 22)
-        let points = (0...80).map { i -> CGPoint in
-            let t = CGFloat(i) / 80
-            return CGPoint(x: 200 + 260 * t * tan(5 * .pi / 180) + rng.next(0.8), y: 90 + 260 * t + rng.next(0.8))
+    func testLine_nearlyVertical_snapsUpright() {
+        let points = jitteredLine(degrees: 85, seed: 22, length: 260)
+        let outline = ShapeRecognizer.recognize(points)!.outline
+        XCTAssertEqual(outline[0].x, points[0].x, accuracy: 0.01)
+        XCTAssertEqual(outline[1].x, outline[0].x, accuracy: 0.001, "an 85° line is made upright")
+        XCTAssertEqual(outline[1].y, points[points.count - 1].y, accuracy: 0.01)
+    }
+
+    func testLine_drawnRightToLeftOrUpward_snapsToo() {
+        // 176° (leftward, 4° off) and -93° (upward, 3° off).
+        for degrees: CGFloat in [176, -93] {
+            let points = jitteredLine(degrees: degrees, seed: 24)
+            let outline = ShapeRecognizer.recognize(points)!.outline
+            let level = abs(outline[1].y - outline[0].y) < 0.001, upright = abs(outline[1].x - outline[0].x) < 0.001
+            XCTAssertTrue(level || upright, "\(degrees)° should snap onto an axis")
+            XCTAssertEqual(outline[0].x, points[0].x, accuracy: 0.01)
+            XCTAssertEqual(outline[0].y, points[0].y, accuracy: 0.01)
         }
-        let shape = ShapeRecognizer.recognize(points)
-        XCTAssertEqual(shape?.kind, .line)
-        XCTAssertEqual(shape!.outline[0].x, points[0].x, accuracy: 0.01)
-        XCTAssertEqual(shape!.outline[1].x, points[points.count - 1].x, accuracy: 0.01)
+    }
+
+    func testLine_justOutsideTheSnapWindow_keepsThePensEnds() {
+        // 9 degrees: outside the 6° window, so both ends are the pen's own.
+        let points = jitteredLine(degrees: 9, seed: 25)
+        let outline = ShapeRecognizer.recognize(points)!.outline
+        XCTAssertEqual(outline[0].x, points[0].x, accuracy: 0.01)
+        XCTAssertEqual(outline[0].y, points[0].y, accuracy: 0.01)
+        XCTAssertEqual(outline[1].x, points[points.count - 1].x, accuracy: 0.01)
+        XCTAssertEqual(outline[1].y, points[points.count - 1].y, accuracy: 0.01)
+    }
+
+    func testAxisSnap_window() {
+        let start = CGPoint(x: 10, y: 10)
+        func end(_ degrees: CGFloat) -> CGPoint {
+            CGPoint(x: 10 + 100 * cos(degrees * .pi / 180), y: 10 + 100 * sin(degrees * .pi / 180))
+        }
+        XCTAssertEqual(ShapeRecognizer.axisSnapped(end(5.9), from: start).y, 10)
+        XCTAssertEqual(ShapeRecognizer.axisSnapped(end(6.5), from: start), end(6.5))
+        XCTAssertEqual(ShapeRecognizer.axisSnapped(end(84.5), from: start).x, 10)
+        XCTAssertEqual(ShapeRecognizer.axisSnapped(end(83), from: start), end(83))
+        XCTAssertEqual(ShapeRecognizer.axisSnapped(end(45), from: start), end(45), "no diagonal snap")
     }
 
     func testLine_nearlyDiagonal_isNotForcedTo45Degrees() {

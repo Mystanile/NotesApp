@@ -223,10 +223,20 @@ final class DurabilityTests: XCTestCase {
     func testLegacyDrawingOnly_loadsAndWritesTheRecord() throws {
         let pageID = UUID()
         let legacy = makeDrawing(strokes: 3)
-        try legacy.dataRepresentation().write(to: directory.appendingPathComponent(DrawingStore.legacyFileName(for: pageID)))
+        let legacyURL = directory.appendingPathComponent(DrawingStore.legacyFileName(for: pageID))
+        let legacyBytes = legacy.dataRepresentation()
+        try legacyBytes.write(to: legacyURL)
+        // A real legacy file was written by an older PencilKit, and encoding
+        // it again gives other bytes. Here the bytes would match, so the
+        // file's date is what shows a rewrite.
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: legacyURL.path)
 
         let loaded = try XCTUnwrap(store.load(pageID: pageID))
         XCTAssertEqual(loaded.strokes.count, 3)
+        XCTAssertEqual(try Data(contentsOf: legacyURL), legacyBytes)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: legacyURL.path)[.modificationDate] as? Date, old,
+                       "the legacy file is what sync hashes for this page: migrating must not write it again")
         XCTAssertTrue(exists("\(pageID.uuidString).strokes"), "migrated on first load")
         XCTAssertTrue(exists("\(pageID.uuidString).drawing.key"))
         XCTAssertEqual(store.load(pageID: pageID)?.strokes.count, 3, "and loads again from the record")

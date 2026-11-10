@@ -906,6 +906,75 @@ final class SyncTests: XCTestCase {
         XCTAssertTrue(harness.folderPayloadNames().contains(newName), "a fresh orphan is still kept")
     }
 
+    /// A push writes the notebook that changed and no other. A notebook made
+    /// on this device has a settings date finer than the millisecond the
+    /// index stores, and comparing the two as dates made it look changed on
+    /// every push (75 of 141 files rewritten each time, Nov 9, 2026).
+    func testPush_doesNotRewriteANotebookWhoseDateHasMicroseconds() throws {
+        let ipad = try harness.makeDevice("iPad")
+        let quiet = try ipad.createNotebook(title: "Quiet", pageCount: 1)
+        let busy = try ipad.createNotebook(title: "Busy", pageCount: 1)
+        // What a notebook made in the app has: a date with microseconds.
+        quiet.markSettingsModified(at: Date(timeIntervalSince1970: 1_790_000_000.123456))
+        busy.markSettingsModified(at: Date(timeIntervalSince1970: 1_790_000_000.654321))
+        try ipad.context.save()
+        let busyPage = try XCTUnwrap(try ipad.pages(ofNotebook: busy.id)?.first)
+        harness.clock.advance(); try ipad.sync()
+
+        let quietFile = harness.folderFile("notebooks/\(quiet.id.uuidString).json")
+        let busyFile = harness.folderFile("notebooks/\(busy.id.uuidString).json")
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        for file in [quietFile, busyFile] {
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file.path)
+        }
+        harness.clock.advance(); try ipad.edit(page: busyPage, ink: Data("more".utf8))
+        harness.clock.advance(); try ipad.sync()
+
+        func modified(_ url: URL) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        XCTAssertEqual(modified(quietFile), old, "the untouched notebook's file was written again")
+        XCTAssertNotEqual(modified(busyFile), old, "the edited notebook's file was written")
+    }
+
+    /// The Nov 9, 2026 loop: a page's file changed bytes with no new edit
+    /// date (a legacy `.drawing` rewritten as a render cache). Its
+    /// notebook's file in the folder is unchanged and still names the old
+    /// bytes, so the new ones must not go up: nothing in the folder would
+    /// reference them, and the orphan pass would trash them on every push.
+    func testPush_doesNotUploadAPayloadNoNotebookFileNames() throws {
+        let ipad = try harness.makeDevice("iPad")
+        ipad.orphanGracePeriod = 3600
+        let quiet = try ipad.createNotebook(title: "Quiet", pageCount: 1)
+        let busy = try ipad.createNotebook(title: "Busy", pageCount: 1)
+        let quietPage = try XCTUnwrap(try ipad.pages(ofNotebook: quiet.id)?.first)
+        let busyPage = try XCTUnwrap(try ipad.pages(ofNotebook: busy.id)?.first)
+        let original = Data("legacy bytes".utf8), rewritten = Data("the same ink, re-encoded".utf8)
+        harness.clock.advance(); try ipad.edit(page: quietPage, ink: original)
+        harness.clock.advance(); try ipad.edit(page: busyPage, ink: Data("one".utf8))
+        harness.clock.advance(); try ipad.sync()
+
+        // The quiet page's file is rewritten behind sync's back: new bytes,
+        // an old date, and `modifiedAt` untouched.
+        let local = ipad.filesDirectory.appendingPathComponent(try XCTUnwrap(quietPage.drawingFileRef))
+        try rewritten.write(to: local)
+        try FileManager.default.setAttributes([.modificationDate: harness.clock.now.addingTimeInterval(-7200)],
+                                              ofItemAtPath: local.path)
+
+        // Something else changes, so there is a push.
+        for round in ["two", "three"] {
+            harness.clock.advance(); try ipad.edit(page: busyPage, ink: Data(round.utf8))
+            harness.clock.advance(); try ipad.sync()
+        }
+
+        let rewrittenName = "\(PayloadHash.sha256(of: rewritten)).drawing"
+        XCTAssertFalse(harness.folderPayloadNames().contains(rewrittenName), "no notebook file names these bytes")
+        XCTAssertFalse(harness.folderTrashNames().contains { $0.hasPrefix(String(rewrittenName.prefix(20))) },
+                       "and so nothing was uploaded only to be trashed")
+        XCTAssertTrue(harness.folderPayloadNames().contains("\(PayloadHash.sha256(of: original)).drawing"),
+                      "the bytes the folder's notebook file names are still there")
+    }
+
     /// The retention decision, end to end through a real sync run: a
     /// payload that reached the folder's trash and has sat there for the
     /// whole period is finally removed, and one that hasn't is not. This
