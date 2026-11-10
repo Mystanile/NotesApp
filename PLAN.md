@@ -20,6 +20,25 @@ The user listed 16 items and left Claude to work alone for the day. Decisions:
 - **AI (reverses the locked "no network AI in v1" and the §5 non-goal, at the user's request):** opt-in, off by default, bring-your-own keys for Featherless (text) and ElevenLabs (voice), kept in the Keychain. Nothing is sent unless the user asks for it. The AI can write on a page in the user's own handwriting, built from an alphabet sheet they write once.
 - **`/design-taste-frontend-v1` was not installed** in this session. UI work followed Apple's HIG instead.
 
+## Handoff: Nov 9, 2026 (Mac session, stopped at the usage limit)
+
+Read this first, then the Nov 2 handoff below.
+
+**Committed on `linework-2026-11-02` (not pushed), 681 tests, 0 failures [tests only]:** `638e1ef` (tests) and the commit after it (app files).
+- Shape tool: a line or arrow shaft within 6 degrees of horizontal or vertical snaps to it. The start stays, the end slides onto the axis (`ShapeRecognizer.lineAxisSnap`).
+- Sync loop 1: every push rewrote each notebook made on this device (75 of 141 files on the real library) because a stored date was compared with a millisecond one. Stamps are compared now.
+- Sync loop 2: a legacy `.drawing` whose bytes changed was uploaded and then trashed on every push (4,449 copies in the folder's trash). Payloads go up only with a notebook file that names them, and migrating a legacy page no longer rewrites its `.drawing`.
+- The open page's thumbnail waits 5 s after the last save. Before, it re-rendered a second after every pause and stalled the next stroke 1 to 1.7 s on the iPad (`[stall]` stacks, Nov 9).
+- Handwriting OCR waits 60 s of idle, not 12 s. The hold-to-snap watcher keeps one timer per stroke.
+
+**Not finished: the sidebar rework.** It is saved as `.claude/sidebar-wip-2026-11-09.patch` (apply with `git apply`). It builds. It has: lift on hold before the finger moves, drop positions from real row heights, a "..." menu under every thumbnail, a pinned Add Page bar, drag the edge far left to hide, the sidebar button on the left of the bar, All Pages in the More menu. Its tests were not run.
+- **Open bug, found in the simulator with the patch applied:** press and hold page 2, drag it below page 3, lift. The app hangs at 100% CPU. Main thread: `PencilCanvasView.updateUIView` -> `CanvasHostView.embed` -> `previous.removeFromSuperview()` -> `resignFirstResponder` -> SwiftUI `responderNode` -> `AG::Graph::print_cycle`. A fresh canvas is installed during the drop, and removing the old first responder inside a SwiftUI update loops. Not yet known: what installs the fresh canvas, and whether the hang exists without the patch (try the same drag on the committed build first). It may be the user's "reordering is unreliable".
+- Reproduce: simulator iPad Air 11-inch (M4), open Welcome to Linework, touch path from (57, 383) held 0.7 s to (57, 620).
+
+**Still to do from the user's Nov 9 list:** sidebar (above); the bar is crowded in portrait (the drawing toolbar is clipped by the left and right groups, so move Record, Zoom Window and Page Map into More); profile page turns with a real-sized library; a Release build for the iPad (the installed app is a Debug build, which is much slower); the Welcome notebook still says "page strip below the canvas".
+
+**For the user:** the real app on the iPad needs the new build to get the fixes. Nothing was installed on the iPad and the notes and sync folder were only read.
+
 ## Handoff: start here (2026-11-02)
 
 **Read this first.** Everything from Nov 2 is on `linework-2026-11-02` (pushed). None of it has been compiled. Before anything else:

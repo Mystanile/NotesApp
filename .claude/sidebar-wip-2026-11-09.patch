@@ -1,0 +1,1417 @@
+diff --git a/MystNotes/MystNotesDetailView+Navigation.swift b/MystNotes/MystNotesDetailView+Navigation.swift
+index cf973d4..ac37f8f 100644
+--- a/MystNotes/MystNotesDetailView+Navigation.swift
++++ b/MystNotes/MystNotesDetailView+Navigation.swift
+@@ -107,21 +107,32 @@ extension NotebookDetailView {
+         saveMetadata("Failed to save the template")
+     }
+ 
+-    /// The page strip's add-page control: a menu of new-page choices.
+-    /// Replaces `addPageButton` (which just did "New Page Like This").
++    /// The Add Page bar pinned under the sidebar's thumbnails: "+" for a
++    /// page after the open one on the same paper, and a menu of the other
++    /// kinds beside it.
+     @ViewBuilder
+-    var addPageMenu: some View {
+-        PageAddMenu(
++    var addPageBar: some View {
++        PageAddBar(
+             canCopyCurrent: currentPage?.type == "paged",
+             templates: PageTemplates.templates(in: allNotebooks),
++            onAdd: { choose { addPageAfterCurrent() } },
+             onBlank: { choose { addPage(type: "paged", template: AppSettings.defaultTemplate) } },
+-            onLikeThis: { choose { if let page = currentPage { addPage(like: page) } } },
+             onPaper: { id in choose { addPage(type: "paged", template: id) } },
+             onWhiteboard: { choose { addPage(type: "whiteboard", template: "blank") } },
+             onTemplate: { template in choose { addPage(fromTemplate: template) } },
+             onSaveCurrent: { saveCurrentPageAsTemplate() })
+     }
+ 
++    /// A page right after the open one, on its paper and in its shape. From
++    /// a whiteboard (which has no paper) it is a page on the default paper.
++    func addPageAfterCurrent() {
++        if let page = currentPage, page.type == "paged" {
++            addPage(like: page)
++        } else {
++            addPage(type: "paged", template: AppSettings.defaultTemplate)
++        }
++    }
++
+     private func choose(_ action: () -> Void) {
+         action()
+         if isCompactWidth { withAnimation(.snappy) { compactSidebarOpen = false } }
+diff --git a/MystNotes/MystNotesDetailView.swift b/MystNotes/MystNotesDetailView.swift
+index af61b05..949af6c 100644
+--- a/MystNotes/MystNotesDetailView.swift
++++ b/MystNotes/MystNotesDetailView.swift
+@@ -427,6 +427,23 @@ struct NotebookDetailView: View {
+                 }
+             }
+ 
++            // Beside the back button, over the edge the sidebar slides out
++            // from. It used to be the fifth of eight icons on the right.
++            ToolbarItem(placement: .topBarLeading) {
++                if !isPresenting {
++                    Button {
++                        togglePageSidebar()
++                    } label: {
++                        Image(systemName: "sidebar.left")
++                            .symbolVariant(pageSidebarVisible ? .fill : .none)
++                    }
++                    .accessibilityLabel("Pages")
++                    .accessibilityValue(pageSidebarVisible ? "Shown" : "Hidden")
++                    .help(pageSidebarVisible ? "Hide the page sidebar" : "Show the page sidebar")
++                    .keyboardShortcut("0", modifiers: [.command, .option])
++                }
++            }
++
+             ToolbarItemGroup(placement: .navigationBarTrailing) {
+                 if currentPage != nil, !isPresenting {
+                     Button { withAnimation(Motion.snappy) { showAudioBar.toggle() } } label: {
+@@ -462,21 +479,6 @@ struct NotebookDetailView: View {
+                 .accessibilityLabel("Page Map")
+                 .help("Page Map")
+ 
+-                Button {
+-                    togglePageSidebar()
+-                } label: {
+-                    Image(systemName: "sidebar.left")
+-                        .symbolVariant(pageSidebarVisible ? .fill : .none)
+-                }
+-                .accessibilityLabel("Pages")
+-                .help(pageSidebarVisible ? "Hide the page sidebar" : "Show the page sidebar")
+-
+-                Button { showingPageGrid = true } label: {
+-                    Image(systemName: "square.grid.2x2")
+-                }
+-                .accessibilityLabel("All Pages")
+-                .help("All Pages")
+-
+                 shareMenu
+ 
+                 moreMenu
+@@ -518,9 +520,12 @@ struct NotebookDetailView: View {
+ 
+     private var moreMenu: some View {
+         Menu {
++            Button { showingPageGrid = true } label: {
++                Label("All Pages", systemImage: "square.grid.2x2")
++            }
+             Menu {
+                 if outline.isEmpty {
+-                    Text("Bookmark or name a page from the page strip's menu to list it here.")
++                    Text("Bookmark or name a page from its ... menu in the sidebar to list it here.")
+                 }
+                 ForEach(outline, id: \.page.id) { entry in
+                     Button {
+@@ -1200,27 +1205,38 @@ struct NotebookDetailView: View {
+         }
+     }
+ 
+-    /// The page sidebar: a column of thumbnails down the left edge, with a
+-    /// grabber on its right edge that drags its width. Regular width puts
+-    /// it beside the canvas (the toolbar's pages button shows/hides it, and
+-    /// that persists); compact width overlays it on the canvas, closed each
+-    /// time the notebook opens, and a tap on a page closes it again.
++    /// The page sidebar: a column of thumbnails down the left edge, the Add
++    /// Page bar pinned under it, and a grabber on its right edge that drags
++    /// its width (and, dragged well past the narrowest, hides it). Regular
++    /// width puts it beside the canvas (the bar's sidebar button shows and
++    /// hides it, and that persists); compact width overlays it on the
++    /// canvas, closed each time the notebook opens, and a tap on a page
++    /// closes it again.
+     var pageSidebar: some View {
+         HStack(spacing: 0) {
+             VStack(spacing: 0) {
+                 Button { showingPageGrid = true } label: {
+-                    Label("All Pages", systemImage: "square.grid.2x2")
+-                        .font(Typography.label)
+-                        .frame(maxWidth: .infinity, minHeight: Metrics.minHitTarget)
++                    ViewThatFits(in: .horizontal) {
++                        Label("All Pages", systemImage: "square.grid.2x2")
++                        Image(systemName: "square.grid.2x2")
++                    }
++                    .font(Typography.label)
++                    .frame(maxWidth: .infinity, minHeight: Metrics.minHitTarget)
++                    .contentShape(Rectangle())
+                 }
+                 .buttonStyle(.plain)
+                 .accessibilityLabel("All Pages")
++                .help("See every page in a grid")
+                 Divider()
+                 pageSidebarContent
++                Divider()
++                addPageBar
+             }
+             pageSidebarGrabber
+         }
+         .frame(width: livePageSidebarWidth)
++        // Faded while a drag would hide it on release.
++        .opacity(pageSidebarWillCollapse ? 0.4 : 1)
+         .background(.thinMaterial)
+         .transition(.move(edge: .leading))
+     }
+@@ -1244,6 +1260,13 @@ struct NotebookDetailView: View {
+         return PageSidebarMetrics.clamped(start + pageSidebarDragTranslation)
+     }
+ 
++    /// True while the edge is dragged far enough left that letting go hides
++    /// the sidebar.
++    var pageSidebarWillCollapse: Bool {
++        guard let start = pageSidebarDragStart else { return false }
++        return PageSidebarMetrics.shouldCollapse(proposedWidth: start + pageSidebarDragTranslation)
++    }
++
+     var pageSidebarGrabber: some View {
+         Capsule()
+             .fill(Color.secondary.opacity(pageSidebarDragStart == nil ? 0.35 : 0.7))
+@@ -1266,14 +1289,20 @@ struct NotebookDetailView: View {
+                     }
+                     .onEnded { value in
+                         let start = pageSidebarDragStart ?? PageSidebarMetrics.clamped(pageSidebarWidth)
+-                        pageSidebarWidth = PageSidebarMetrics.clamped(start + value.translation.width)
++                        let proposed = start + value.translation.width
+                         pageSidebarDragStart = nil
+                         pageSidebarDragTranslation = 0
++                        if PageSidebarMetrics.shouldCollapse(proposedWidth: proposed) {
++                            // Dragged shut: hide it and keep the width it had.
++                            if pageSidebarVisible { togglePageSidebar() }
++                        } else {
++                            pageSidebarWidth = PageSidebarMetrics.clamped(proposed)
++                        }
+                     }
+             )
+             .onTapGesture(count: 2) { togglePageSidebarSize() }
+             .accessibilityLabel("Resize the page sidebar")
+-            .accessibilityHint("Drag right for larger previews")
++            .accessibilityHint("Drag right for larger previews, or far left to hide the sidebar")
+             .accessibilityAdjustableAction { direction in
+                 let step: CGFloat = 24
+                 pageSidebarWidth = PageSidebarMetrics.clamped(
+@@ -1303,16 +1332,17 @@ struct NotebookDetailView: View {
+             onMove: { id, target in movePage(withID: id, to: target) },
+             onInsertAfter: { page in addPage(like: page) },
+             scrollToCurrent: { proxy in scrollSidebarToCurrentPage(proxy) },
+-            cell: { index, page, reordering in
++            cell: { index, page in
+                 let aspect = PageGeometry.aspectRatio(page.aspectRatio)
+-                Button {
+-                    jumpToPage(at: index)
+-                    if isCompactWidth { withAnimation(.snappy) { compactSidebarOpen = false } }
+-                } label: {
+-                    VStack(spacing: 4) {
++                let isCurrent = index == currentPageIndex
++                VStack(spacing: 0) {
++                    Button {
++                        jumpToPage(at: index)
++                        if isCompactWidth { withAnimation(.snappy) { compactSidebarOpen = false } }
++                    } label: {
+                         PageThumbnailView(page: page,
+                                           importedDocuments: documents[page.id] ?? [],
+-                                          isSelected: index == currentPageIndex,
++                                          isSelected: isCurrent,
+                                           height: PageSidebarMetrics.thumbnailHeight(sidebarWidth: liveWidth, aspect: aspect),
+                                           renderHeight: PageSidebarMetrics.thumbnailHeight(sidebarWidth: storedWidth, aspect: aspect),
+                                           transclusions: transclusionsByPage[page.id] ?? [])
+@@ -1322,109 +1352,130 @@ struct NotebookDetailView: View {
+                                         .font(.caption)
+                                         .foregroundStyle(.red)
+                                         .offset(x: -4, y: -2)
+-                                        .accessibilityLabel("Bookmarked")
++                                        .accessibilityHidden(true)
+                                 }
+                             }
++                            .frame(maxWidth: .infinity)
++                    }
++                    .buttonStyle(.plain)
++                    .accessibilityLabel(Self.sidebarCellLabel(number: index + 1, title: page.title,
++                                                              bookmarked: page.isBookmarked == true))
++                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
++                    // The number sits under the middle of the page, the
++                    // "..." at the trailing edge. Not `.contextMenu`: a long
++                    // press lifts the page to drag it, and one long press
++                    // can't be both.
++                    ZStack(alignment: .trailing) {
+                         Text("\(index + 1)")
+-                            .font(.caption2)
+-                            .foregroundStyle(.secondary)
++                            .font(.caption2.weight(isCurrent ? .bold : .regular))
++                            .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
+                             .frame(maxWidth: .infinity)
+-                            .overlay(alignment: .trailing) {
+-                                // The reorder handle (Reorder mode only).
+-                                if reordering {
+-                                    Image(systemName: "line.3.horizontal")
+-                                        .font(.footnote.weight(.semibold))
+-                                        .foregroundStyle(.secondary)
+-                                        .padding(.trailing, 4)
+-                                        .accessibilityHidden(true)
+-                                }
+-                            }
++                            .accessibilityHidden(true)
++                        SidebarPageMenuButton(pageNumber: index + 1) { pageMenuItems(for: page) }
+                     }
++                    .frame(height: SidebarReorderModel.menuButtonSize.height)
+                 }
+-                .buttonStyle(.plain)
+-                    // Not `.contextMenu`: a long press now lifts the page
+-                    // to drag it, and one long press can't be both. The same
+-                    // items sit behind the cell's ellipsis button.
+-                    .sidebarCellMenu(isCurrent: index == currentPageIndex) {
++            })
++    }
++
++    /// What VoiceOver reads for a sidebar thumbnail.
++    nonisolated static func sidebarCellLabel(number: Int, title: String?, bookmarked: Bool) -> String {
++        var label = "Page \(number)"
++        if let title, !title.isEmpty { label += ", \(title)" }
++        if bookmarked { label += ", bookmarked" }
++        return label
++    }
++
++    /// The actions for one page, behind the "..." under its thumbnail:
++    /// what the page is, then making more pages, then its paper, then Delete.
++    @ViewBuilder
++    func pageMenuItems(for page: Page) -> some View {
++        Section {
++            Button {
++                page.isBookmarked = !(page.isBookmarked ?? false)
++                page.markModified()
++                saveMetadata("Failed to bookmark the page")
++            } label: {
++                if page.isBookmarked == true {
++                    Label("Remove Bookmark", systemImage: "bookmark.slash")
++                } else {
++                    Label("Bookmark", systemImage: "bookmark")
++                }
++            }
++            Button {
++                pageToRename = page
++                pageTitleText = page.title ?? ""
++            } label: {
++                Label("Rename Page…", systemImage: "pencil")
++            }
++            Button {
++                pageToTag = page
++            } label: {
++                Label("Tags…", systemImage: "tag")
++            }
++        }
++        Section {
++            if page.type == "paged" {
++                Button {
++                    addPage(like: page)
++                } label: {
++                    Label("New Page After This", systemImage: "doc.badge.plus")
++                }
++            }
++            Button {
++                duplicatePage(page)
++            } label: {
++                Label("Duplicate Page", systemImage: "plus.square.on.square")
++            }
++            Button {
++                pageToCopy = page
++            } label: {
++                Label("Copy to Notebook…", systemImage: "doc.on.doc")
++            }
++        }
++        Section {
++            if page.type == "paged" {
++                Menu {
++                    ForEach(PageTemplate.options, id: \.id) { option in
+                         Button {
+-                            page.isBookmarked = !(page.isBookmarked ?? false)
++                            page.template = option.id
+                             page.markModified()
+-                            saveMetadata("Failed to bookmark the page")
++                            saveMetadata("Failed to change the paper")
+                         } label: {
+-                            if page.isBookmarked == true {
+-                                Label("Remove Bookmark", systemImage: "bookmark.slash")
++                            if page.template == option.id {
++                                Label(option.label, systemImage: "checkmark")
+                             } else {
+-                                Label("Bookmark", systemImage: "bookmark")
+-                            }
+-                        }
+-                        Button {
+-                            pageToRename = page
+-                            pageTitleText = page.title ?? ""
+-                        } label: {
+-                            Label("Rename Page…", systemImage: "pencil")
+-                        }
+-                        Button {
+-                            pageToTag = page
+-                        } label: {
+-                            Label("Tags…", systemImage: "tag")
+-                        }
+-                        if page.type == "paged" {
+-                            Button {
+-                                addPage(like: page)
+-                            } label: {
+-                                Label("New Page Like This", systemImage: "doc.badge.plus")
+-                            }
+-                        }
+-                        Button {
+-                            duplicatePage(page)
+-                        } label: {
+-                            Label("Duplicate Page", systemImage: "plus.square.on.square")
+-                        }
+-                        Button {
+-                            pageToCopy = page
+-                        } label: {
+-                            Label("Copy to Notebook…", systemImage: "doc.on.doc")
+-                        }
+-                        if page.type == "paged" {
+-                            Menu("Paper") {
+-                                ForEach(PageTemplate.options, id: \.id) { option in
+-                                    Button {
+-                                        page.template = option.id
+-                                        page.markModified()
+-                                        saveMetadata("Failed to change the paper")
+-                                    } label: {
+-                                        if page.template == option.id {
+-                                            Label(option.label, systemImage: "checkmark")
+-                                        } else {
+-                                            Text(option.label)
+-                                        }
+-                                    }
+-                                }
+-                            }
+-                        }
+-                        #if targetEnvironment(macCatalyst) || canImport(UIKit)
+-                        if artwork(for: page).first?.isPaper == true {
+-                            Button {
+-                                rotatePage(page)
+-                            } label: {
+-                                Label("Rotate Page", systemImage: "rotate.right")
+-                            }
+-                            Button {
+-                                cropPage(page)
+-                            } label: {
+-                                Label("Crop Page", systemImage: "crop")
++                                Text(option.label)
+                             }
+                         }
+-                        #endif
+-                        Button(role: .destructive) {
+-                            requestDeletePage(page)
+-                        } label: {
+-                            Label("Delete Page", systemImage: "trash")
+-                        }
+-                        .disabled(sortedPages.count <= 1)
+                     }
+-            },
+-            footer: { addPageMenu })
++                } label: {
++                    Label("Paper", systemImage: "doc.plaintext")
++                }
++            }
++            #if targetEnvironment(macCatalyst) || canImport(UIKit)
++            if artwork(for: page).first?.isPaper == true {
++                Button {
++                    rotatePage(page)
++                } label: {
++                    Label("Rotate Page", systemImage: "rotate.right")
++                }
++                Button {
++                    cropPage(page)
++                } label: {
++                    Label("Crop Page", systemImage: "crop")
++                }
++            }
++            #endif
++        }
++        Section {
++            Button(role: .destructive) {
++                requestDeletePage(page)
++            } label: {
++                Label("Delete Page", systemImage: "trash")
++            }
++            .disabled(sortedPages.count <= 1)
++        }
+     }
+ 
+     /// Keeps the open page in view in the sidebar (deferred a tick so the
+@@ -1435,30 +1486,6 @@ struct NotebookDetailView: View {
+         DispatchQueue.main.async { proxy.scrollTo(id) }
+     }
+ 
+-    /// A page after the current one, on the current paper - the same as
+-    /// the page's own "New Page Like This".
+-    @ViewBuilder
+-    var addPageButton: some View {
+-        Button {
+-            if let page = currentPage, page.type == "paged" {
+-                addPage(like: page)
+-            } else {
+-                addPage(type: "paged", template: AppSettings.defaultTemplate)
+-            }
+-            if isCompactWidth { withAnimation(.snappy) { compactSidebarOpen = false } }
+-        } label: {
+-            VStack(spacing: 4) {
+-                Image(systemName: "plus")
+-                    .font(.title3)
+-                    .frame(maxWidth: .infinity, minHeight: 44)
+-                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
+-                Text("Add page").font(.caption2).foregroundStyle(.secondary)
+-            }
+-        }
+-        .buttonStyle(.plain)
+-        .accessibilityLabel("Add page")
+-    }
+-
+     /// Double-tapping the grabber jumps between the width you had and the
+     /// widest, the way a double-click on a window edge does.
+     func togglePageSidebarSize() {
+diff --git a/MystNotes/PageSidebarReorder.swift b/MystNotes/PageSidebarReorder.swift
+index 57521e6..ec231d3 100644
+--- a/MystNotes/PageSidebarReorder.swift
++++ b/MystNotes/PageSidebarReorder.swift
+@@ -2,54 +2,74 @@ import SwiftUI
+ 
+ // Page sidebar reordering.
+ //
+-// Design (decided without an iPad to try it on - see the report):
+-//  * The system drag-and-drop (`.draggable` / `.dropDestination`) is gone. Its
+-//    long-press is suspected of leaving the touch system stuck until a Pencil
+-//    touch, and it gives no control over the lift, the gap or auto-scroll.
+-//  * REORDER MODE is the guaranteed path: a "Reorder" button above the list
+-//    shows a grip (line.3.horizontal) on every cell, and a drag that starts on
+-//    a grip lifts the page immediately - no long press.
+-//  * PRESS-AND-HOLD (Canva/Keynote): a 0.3 s long press on any thumbnail lifts
+-//    it and the same drag carries on with no mode. One list-level gesture,
+-//    `LongPressGesture.sequenced(before: DragGesture)`, hit-tests the row
+-//    from the stored frames. A tap still opens the page, and a swipe that
+-//    moves before the hold completes fails the long press, so it scrolls.
+-//  * That is why the cell has no `.contextMenu`: a long-press context menu and
+-//    a long-press drag can't share one gesture. Its items sit behind an
+-//    ellipsis `Menu` (`sidebarCellMenu`) on the current page and on hover.
++// Design (rewritten Nov 9, 2026 after the user's report that reordering was
++// unreliable and the page actions were hard to find):
++//  * The system drag-and-drop (`.draggable` / `.dropDestination`, and a
++//    `List` with `.onMove`) stays out: it installs `UIDragInteraction` on the
++//    notebook screen, and with it a finger could not move the page until the
++//    Pencil had touched it (Nov 3, 2026).
++//  * ONE WAY TO REORDER: press and hold a thumbnail, then drag. The page
++//    lifts the moment the hold completes (0.3 s), before the finger moves,
++//    so the hand gets its answer at once. The lift used to wait for the
++//    first movement after the hold, and a finger held still got nothing.
++//    The separate Reorder mode with its grips is gone: a second way to do
++//    the same thing, behind a button, is a mode to learn and to leave.
++//  * A tap still opens the page, and a swipe that moves before the hold
++//    completes fails the long press, so it scrolls.
++//  * The cell has no `.contextMenu`: a long-press context menu and a
++//    long-press drag can't share one gesture. Its items sit behind the "..."
++//    button beside every page number.
++//  * Rows are not all one height (a landscape page is shorter), so the
++//    landing position comes from the rows' real frames.
+ //  * One gesture on the whole list (not one per cell), because a LazyVStack
+ //    drops cells that scroll away and a gesture on a dropped cell dies
+ //    mid-drag during auto-scroll. The lifted page is drawn as an overlay for
+ //    the same reason; its slot in the stack is a hollow accent outline.
+ //  * Drop commits through `movePage(withID:to:)`; nothing here touches the
+-//    model. Cancel (gesture cancelled, mode switched off) changes nothing.
++//    model. A cancelled gesture changes nothing.
+ 
+ // MARK: - Pure maths
+ 
+ nonisolated enum SidebarReorderModel {
+     /// Space between two rows. The gap is a real view (the hover "+").
+     static let rowGap: CGFloat = 14
++    /// How long a thumbnail is held before it lifts.
++    static let holdDuration: TimeInterval = 0.3
++    /// The "..." button's box at a row's bottom-trailing corner.
++    static let menuButtonSize = CGSize(width: 44, height: 30)
+ 
+     static func rowStride(rowHeight: CGFloat, spacing: CGFloat) -> CGFloat {
+         max(rowHeight + spacing, 1)
+     }
+ 
+-    /// Where a row dragged `dragY` points down from its slot would land: it
+-    /// passes into the next slot once its centre crosses the midpoint between
+-    /// them. Rows are treated as one stride tall (the dragged row's own).
+-    static func targetIndex(dragY: CGFloat, originIndex: Int, rowHeight: CGFloat,
+-                            spacing: CGFloat, count: Int) -> Int {
++    /// Where the lifted row would land. `lifted` is its frame as dragged and
++    /// `frames` the slots of the rows that are laid out, both in content
++    /// space. It passes a neighbour once its leading edge crosses that
++    /// neighbour's middle, whatever height the neighbour is. A row that is
++    /// not laid out (scrolled far away) can't be passed.
++    static func targetIndex(lifted: CGRect, originIndex: Int, frames: [Int: CGRect], count: Int) -> Int {
+         guard count > 0 else { return 0 }
+         let origin = min(max(originIndex, 0), count - 1)
+-        guard dragY.isFinite else { return origin }
+-        let steps = (dragY / rowStride(rowHeight: rowHeight, spacing: spacing)).rounded()
+-        let bounded = min(max(steps, -CGFloat(count)), CGFloat(count))
+-        return min(max(origin + Int(bounded), 0), count - 1)
++        guard lifted.minY.isFinite, lifted.maxY.isFinite else { return origin }
++        var target = origin
++        var next = origin + 1
++        while next < count, let frame = frames[next], lifted.maxY > frame.midY {
++            target = next
++            next += 1
++        }
++        guard target == origin else { return target }
++        next = origin - 1
++        while next >= 0, let frame = frames[next], lifted.minY < frame.midY {
++            target = next
++            next -= 1
++        }
++        return target
+     }
+ 
+     /// How far a row sits from its own slot while `origin` hovers over
+-    /// `target`: neighbours between the two slide one stride toward the slot
+-    /// the dragged row left. The dragged row itself is 0 (it is drawn lifted).
++    /// `target`: neighbours between the two slide one stride (the dragged
++    /// row's) toward the slot it left. The dragged row itself is 0 (it is
++    /// drawn lifted).
+     static func offset(forRow row: Int, origin: Int, target: Int, rowStride: CGFloat) -> CGFloat {
+         if row == origin { return 0 }
+         if origin < target, row > origin, row <= target { return -rowStride }
+@@ -57,9 +77,14 @@ nonisolated enum SidebarReorderModel {
+         return 0
+     }
+ 
+-    /// Where the hollow slot (the dragged row's placeholder) sits.
+-    static func slotOffset(origin: Int, target: Int, rowStride: CGFloat) -> CGFloat {
+-        CGFloat(target - origin) * rowStride
++    /// Where the hollow slot (the dragged row's placeholder) sits: past
++    /// every row it has passed, each at its own height.
++    static func slotOffset(origin: Int, target: Int, frames: [Int: CGRect],
++                           fallbackHeight: CGFloat, spacing: CGFloat) -> CGFloat {
++        func stride(_ row: Int) -> CGFloat { (frames[row]?.height ?? fallbackHeight) + spacing }
++        if target > origin { return ((origin + 1)...target).reduce(0) { $0 + stride($1) } }
++        if target < origin { return -(target..<origin).reduce(0) { $0 + stride($1) } }
++        return 0
+     }
+ 
+     /// Points to scroll this tick when the pointer is within `edge` of the
+@@ -83,10 +108,11 @@ nonisolated enum SidebarReorderModel {
+         return frames.filter { $0.value.contains(point) }.keys.min()
+     }
+ 
+-    /// The ellipsis button's 44 pt square at a row's top-trailing corner. A
+-    /// press there belongs to the menu, not to a lift.
+-    static func isInMenuCorner(_ point: CGPoint, of frame: CGRect, size: CGFloat = 44) -> Bool {
+-        CGRect(x: frame.maxX - size, y: frame.minY, width: size, height: size).contains(point)
++    /// True on the "..." button at a row's bottom-trailing corner. A press
++    /// there belongs to the menu, not to a lift.
++    static func isOnMenuButton(_ point: CGPoint, of frame: CGRect, size: CGSize = menuButtonSize) -> Bool {
++        CGRect(x: frame.maxX - size.width, y: frame.maxY - size.height,
++               width: size.width, height: size.height).contains(point)
+     }
+ 
+     static func clampedOffset(_ proposed: CGFloat, min lower: CGFloat, max upper: CGFloat) -> CGFloat {
+@@ -98,9 +124,11 @@ nonisolated enum SidebarReorderModel {
+ nonisolated struct SidebarDragState: Equatable, Sendable {
+     var pageID: UUID
+     var originIndex: Int
+-    var count: Int
+-    var rowHeight: CGFloat
++    /// The row's slot in content space at the grab.
++    var startFrame: CGRect
+     var spacing: CGFloat = SidebarReorderModel.rowGap
++    /// The slot it would land in if dropped now.
++    var targetIndex: Int
+     /// The finger's travel in the viewport since the grab.
+     var translation: CGFloat = 0
+     var pointerY: CGFloat = 0
+@@ -109,13 +137,11 @@ nonisolated struct SidebarDragState: Equatable, Sendable {
+     /// Where the row's top was in the viewport at the grab.
+     var startViewportTop: CGFloat = 0
+ 
+-    var rowStride: CGFloat { SidebarReorderModel.rowStride(rowHeight: rowHeight, spacing: spacing) }
++    var rowStride: CGFloat { SidebarReorderModel.rowStride(rowHeight: startFrame.height, spacing: spacing) }
+     /// Travel in content space: the finger's plus whatever auto-scroll added.
+     var contentDelta: CGFloat { translation + scrollOffset - startScrollOffset }
+-    var targetIndex: Int {
+-        SidebarReorderModel.targetIndex(dragY: contentDelta, originIndex: originIndex,
+-                                        rowHeight: rowHeight, spacing: spacing, count: count)
+-    }
++    /// Where the lifted row is now, in content space.
++    var liftedFrame: CGRect { startFrame.offsetBy(dx: 0, dy: contentDelta) }
+     var liftedViewportTop: CGFloat { startViewportTop + translation }
+ }
+ 
+@@ -132,39 +158,40 @@ nonisolated enum SidebarSpace {
+     static let viewport = "pageSidebarViewport"
+ }
+ 
+-/// Row frames in content space, kept out of observation: they change on
+-/// every layout and must not re-run the cells.
++/// Row frames in content space and the last touch-down, kept out of
++/// observation: they change on every layout and every touch and must not
++/// re-run the cells.
+ final class SidebarFrameBox {
+     var frames: [UUID: CGRect] = [:]
++    /// Where the current touch went down (viewport space) and when. The
++    /// long press reports no location, so the lift reads it from here.
++    var touchStart: CGPoint?
++    var touchStartTime: TimeInterval = 0
+ }
+ 
+ // MARK: - The list
+ 
+-struct PageSidebarReorderList<Cell: View, Footer: View>: View {
++struct PageSidebarReorderList<Cell: View>: View {
+     let pages: [Page]
+     let currentIndex: Int
+     let onMove: (UUID, Int) -> Void
+     let onInsertAfter: (Page) -> Void
+     let scrollToCurrent: (ScrollViewProxy) -> Void
+-    let cell: (Int, Page, Bool) -> Cell
+-    let footer: Footer
++    let cell: (Int, Page) -> Cell
+ 
+     init(pages: [Page], currentIndex: Int,
+          onMove: @escaping (UUID, Int) -> Void,
+          onInsertAfter: @escaping (Page) -> Void,
+          scrollToCurrent: @escaping (ScrollViewProxy) -> Void,
+-         @ViewBuilder cell: @escaping (Int, Page, Bool) -> Cell,
+-         @ViewBuilder footer: () -> Footer) {
++         @ViewBuilder cell: @escaping (Int, Page) -> Cell) {
+         self.pages = pages
+         self.currentIndex = currentIndex
+         self.onMove = onMove
+         self.onInsertAfter = onInsertAfter
+         self.scrollToCurrent = scrollToCurrent
+         self.cell = cell
+-        self.footer = footer()
+     }
+ 
+-    @State private var isReordering = false
+     @State private var drag: SidebarDragState?
+     @State private var metrics = SidebarScrollMetrics()
+     @State private var frameBox = SidebarFrameBox()
+@@ -172,86 +199,60 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+     /// Where auto-scroll last sent the list; the user can't scroll meanwhile.
+     @State private var scrollTarget: CGFloat = 0
+     @State private var liftCount = 0
+-    /// Resets to false when the drag ends *or is cancelled*.
+-    @GestureState private var touching = false
++    /// Resets to false when the hold-and-drag ends *or is cancelled*.
+     @GestureState private var holdTouching = false
+-    /// True while the press-and-hold gesture owns the current drag, so the
+-    /// grip gesture (live at the same time in Reorder mode) doesn't also steer it.
+-    @State private var holdOwnsDrag = false
+ 
+     private let edgeZone: CGFloat = 60
+     private let spring = Animation.spring(response: 0.3, dampingFraction: 0.8)
+ 
+     var body: some View {
+-        VStack(spacing: 0) {
+-            header
+-            ScrollViewReader { proxy in
+-                ScrollView(.vertical, showsIndicators: false) {
+-                    LazyVStack(spacing: 0) {
+-                        ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
+-                            row(index, page)
+-                                .id(page.id)
+-                        }
+-                        footer
++        ScrollViewReader { proxy in
++            ScrollView(.vertical, showsIndicators: false) {
++                LazyVStack(spacing: 0) {
++                    ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
++                        row(index, page)
++                            .id(page.id)
+                     }
+-                    .padding(.horizontal, 8)
+-                    .padding(.vertical, 8)
+-                    .coordinateSpace(.named(SidebarSpace.content))
+-                }
+-                .scrollPosition($position)
+-                // The list holds still for a reorder; auto-scroll moves it.
+-                .scrollDisabled(drag != nil)
+-                .coordinateSpace(.named(SidebarSpace.viewport))
+-                .onScrollGeometryChange(for: SidebarScrollMetrics.self) { geo in
+-                    SidebarScrollMetrics(
+-                        offset: geo.contentOffset.y,
+-                        insetTop: geo.contentInsets.top,
+-                        viewportHeight: geo.containerSize.height,
+-                        minOffset: -geo.contentInsets.top,
+-                        maxOffset: max(-geo.contentInsets.top,
+-                                       geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height))
+-                } action: { _, new in
+-                    metrics = new
+-                    if var d = drag { d.scrollOffset = new.offset; drag = d }
+                 }
+-                .overlay(alignment: .topLeading) { liftedOverlay }
+-                .simultaneousGesture(reorderGesture, including: isReordering ? .all : .subviews)
+-                .simultaneousGesture(holdGesture)
+-                .onChange(of: touching) { _, now in
+-                    if !now, drag != nil, !holdOwnsDrag { cancelDrag() }
+-                }
+-                .onChange(of: holdTouching) { _, now in
+-                    if !now, drag != nil, holdOwnsDrag { cancelDrag() }
+-                }
+-                .task(id: drag != nil) { await autoScroll() }
+-                .onAppear { scrollToCurrent(proxy) }
+-                .onChange(of: currentIndex) { _, _ in scrollToCurrent(proxy) }
++                .padding(.horizontal, 8)
++                .padding(.vertical, 8)
++                .coordinateSpace(.named(SidebarSpace.content))
+             }
+-        }
+-        .sensoryFeedback(.impact(weight: .light), trigger: liftCount)
+-        .sensoryFeedback(.selection, trigger: drag?.targetIndex)
+-    }
+-
+-    // MARK: Header
+-
+-    private var header: some View {
+-        HStack {
+-            Spacer(minLength: 0)
+-            Button {
+-                withAnimation(.snappy) {
+-                    isReordering.toggle()
+-                    drag = nil
++            .scrollPosition($position)
++            // The list holds still for a reorder; auto-scroll moves it.
++            .scrollDisabled(drag != nil)
++            .coordinateSpace(.named(SidebarSpace.viewport))
++            .onScrollGeometryChange(for: SidebarScrollMetrics.self) { geo in
++                SidebarScrollMetrics(
++                    offset: geo.contentOffset.y,
++                    insetTop: geo.contentInsets.top,
++                    viewportHeight: geo.containerSize.height,
++                    minOffset: -geo.contentInsets.top,
++                    maxOffset: max(-geo.contentInsets.top,
++                                   geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height))
++            } action: { _, new in
++                metrics = new
++                if var d = drag {
++                    d.scrollOffset = new.offset
++                    d.targetIndex = landing(for: d)
++                    drag = d
+                 }
+-            } label: {
+-                Text(isReordering ? "Done" : "Reorder")
+-                    .font(.caption.weight(.semibold))
+-                    .padding(.horizontal, 10)
+-                    .padding(.vertical, 6)
+             }
+-            .buttonStyle(.borderless)
+-            .accessibilityHint(isReordering ? "Stops reordering pages" : "Shows a handle on each page to drag it")
++            .overlay(alignment: .topLeading) { liftedOverlay }
++            .simultaneousGesture(touchTracker)
++            .simultaneousGesture(holdGesture)
++            .onChange(of: holdTouching) { _, now in
++                // The gesture's own `onEnded` runs in the same turn for a
++                // normal lift-off and must win, so the cancel waits a turn.
++                guard !now else { return }
++                DispatchQueue.main.async { if drag != nil, !holdTouching { cancelDrag() } }
++            }
++            .task(id: drag != nil) { await autoScroll() }
++            .onAppear { scrollToCurrent(proxy) }
++            .onChange(of: currentIndex) { _, _ in scrollToCurrent(proxy) }
+         }
+-        .padding(.horizontal, 4)
++        .sensoryFeedback(.impact(weight: .medium), trigger: liftCount)
++        .sensoryFeedback(.selection, trigger: drag?.targetIndex)
+     }
+ 
+     // MARK: Rows
+@@ -260,7 +261,7 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+     private func row(_ index: Int, _ page: Page) -> some View {
+         let lifted = drag?.pageID == page.id
+         VStack(spacing: 0) {
+-            cell(index, page, isReordering)
++            cell(index, page)
+                 // No tap on release after a lift.
+                 .allowsHitTesting(drag == nil)
+                 .accessibilityActions {
+@@ -282,33 +283,36 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+                 .overlay {
+                     if lifted {
+                         RoundedRectangle(cornerRadius: 8)
+-                            .strokeBorder(Color.accentColor, lineWidth: 3)
++                            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
++                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
+                     }
+                 }
+                 .offset(y: rowOffset(index))
+                 .zIndex(lifted ? 1 : 0)
+                 .animation(spring, value: drag?.targetIndex)
+-            SidebarInsertGap(enabled: !isReordering && drag == nil) { onInsertAfter(page) }
++            SidebarInsertGap(enabled: drag == nil) { onInsertAfter(page) }
+         }
+     }
+ 
+     private func rowOffset(_ index: Int) -> CGFloat {
+         guard let d = drag else { return 0 }
+-        let target = d.targetIndex
+         if index == d.originIndex {
+-            return SidebarReorderModel.slotOffset(origin: d.originIndex, target: target, rowStride: d.rowStride)
++            return SidebarReorderModel.slotOffset(origin: d.originIndex, target: d.targetIndex,
++                                                  frames: indexedFrames(), fallbackHeight: d.startFrame.height,
++                                                  spacing: d.spacing)
+         }
+-        return SidebarReorderModel.offset(forRow: index, origin: d.originIndex, target: target, rowStride: d.rowStride)
++        return SidebarReorderModel.offset(forRow: index, origin: d.originIndex, target: d.targetIndex,
++                                          rowStride: d.rowStride)
+     }
+ 
+     @ViewBuilder
+     private var liftedOverlay: some View {
+         if let d = drag, let index = pages.firstIndex(where: { $0.id == d.pageID }) {
+-            cell(index, pages[index], true)
++            cell(index, pages[index])
+                 .frame(maxWidth: .infinity)
+                 .padding(.horizontal, 8)
+-                .scaleEffect(1.05)
+-                .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
++                .scaleEffect(1.06)
++                .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+                 .offset(y: d.liftedViewportTop)
+                 .allowsHitTesting(false)
+                 .transition(.opacity)
+@@ -317,74 +321,77 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+ 
+     // MARK: Gesture
+ 
+-    private var reorderGesture: some Gesture {
++    /// Records where each touch goes down and nothing else: no state, so no
++    /// redraw. The long press below has no location of its own.
++    private var touchTracker: some Gesture {
+         DragGesture(minimumDistance: 0, coordinateSpace: .named(SidebarSpace.viewport))
+-            .updating($touching) { _, state, _ in state = true }
+             .onChanged { value in
+-                if drag == nil { beginDrag(at: value.startLocation, requireGrip: true) }
+-                guard !holdOwnsDrag else { return }
+-                track(value)
++                frameBox.touchStart = value.startLocation
++                frameBox.touchStartTime = ProcessInfo.processInfo.systemUptime
+             }
+-            .onEnded { _ in if !holdOwnsDrag { endDrag() } }
+     }
+ 
+-    /// Press and hold 0.3 s on any thumbnail, then drag. The long press has no
+-    /// location, so the lift waits for the drag's first value, which starts
+-    /// where the hold ended.
++    /// Press and hold a thumbnail, then drag. The page lifts when the hold
++    /// completes, wherever the finger is, and follows it from there.
+     private var holdGesture: some Gesture {
+-        LongPressGesture(minimumDuration: 0.3)
++        LongPressGesture(minimumDuration: SidebarReorderModel.holdDuration)
+             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(SidebarSpace.viewport)))
+             .updating($holdTouching) { value, state, _ in
+                 if case .second = value { state = true }
+             }
+             .onChanged { value in
+-                guard case .second(true, let dragValue?) = value else { return }
++                guard case .second(true, let dragValue) = value else { return }
+                 if drag == nil {
+-                    beginDrag(at: dragValue.startLocation, requireGrip: false)
+-                    holdOwnsDrag = drag != nil
++                    guard let start = dragValue?.startLocation ?? recentTouchStart else { return }
++                    beginDrag(at: start)
+                 }
+-                guard holdOwnsDrag else { return }
+-                track(dragValue)
++                if let dragValue { track(dragValue) }
+             }
+-            .onEnded { _ in if holdOwnsDrag { endDrag() } }
++            .onEnded { _ in endDrag() }
++    }
++
++    /// The tracked touch-down, if it is the one being held now.
++    private var recentTouchStart: CGPoint? {
++        let age = ProcessInfo.processInfo.systemUptime - frameBox.touchStartTime
++        return age < SidebarReorderModel.holdDuration + 1 ? frameBox.touchStart : nil
+     }
+ 
+     private func track(_ value: DragGesture.Value) {
+         guard var d = drag else { return }
+         d.translation = value.translation.height
+         d.pointerY = value.location.y
+-        drag = d
++        d.targetIndex = landing(for: d)
++        if d != drag { drag = d }
+     }
+ 
+-    /// With `requireGrip` a drag lifts a page only when it starts on a grip
+-    /// (the bottom-trailing corner of a cell); without it (press and hold)
+-    /// anywhere on a row but the menu button's corner. Elsewhere it is left to
+-    /// the scroll view.
+-    private func beginDrag(at start: CGPoint, requireGrip: Bool) {
+-        let visibleTop = metrics.offset + metrics.insetTop
+-        let point = CGPoint(x: start.x, y: start.y + visibleTop)
++    private func indexedFrames() -> [Int: CGRect] {
++        let indexByID = Dictionary(pages.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+         var indexed: [Int: CGRect] = [:]
+         for (id, frame) in frameBox.frames {
+-            if let index = pages.firstIndex(where: { $0.id == id }) { indexed[index] = frame }
+-        }
+-        let hit: Int?
+-        if requireGrip {
+-            hit = indexed.first { _, frame in
+-                CGRect(x: frame.maxX - 48, y: frame.maxY - 40, width: 48, height: 40).contains(point)
+-            }?.key
+-        } else if let index = SidebarReorderModel.rowIndex(at: point, frames: indexed),
+-                  let frame = indexed[index],
+-                  !SidebarReorderModel.isInMenuCorner(point, of: frame) {
+-            hit = index
+-        } else {
+-            hit = nil
++            if let index = indexByID[id] { indexed[index] = frame }
+         }
+-        guard let index = hit, let frame = indexed[index] else { return }
++        return indexed
++    }
++
++    private func landing(for d: SidebarDragState) -> Int {
++        SidebarReorderModel.targetIndex(lifted: d.liftedFrame, originIndex: d.originIndex,
++                                        frames: indexedFrames(), count: pages.count)
++    }
++
++    /// Lifts the row under `start` (viewport space), unless the press is on
++    /// its "..." button or between rows.
++    private func beginDrag(at start: CGPoint) {
++        let visibleTop = metrics.offset + metrics.insetTop
++        let point = CGPoint(x: start.x, y: start.y + visibleTop)
++        let indexed = indexedFrames()
++        guard let index = SidebarReorderModel.rowIndex(at: point, frames: indexed),
++              let frame = indexed[index], pages.indices.contains(index),
++              !SidebarReorderModel.isOnMenuButton(point, of: frame) else { return }
+         scrollTarget = metrics.offset
+         liftCount += 1
+         withAnimation(spring) {
+-            drag = SidebarDragState(pageID: pages[index].id, originIndex: index, count: pages.count,
+-                                    rowHeight: frame.height, translation: 0, pointerY: start.y,
++            drag = SidebarDragState(pageID: pages[index].id, originIndex: index, startFrame: frame,
++                                    targetIndex: index, translation: 0, pointerY: start.y,
+                                     startScrollOffset: metrics.offset, scrollOffset: metrics.offset,
+                                     startViewportTop: frame.minY - visibleTop)
+         }
+@@ -392,21 +399,18 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+ 
+     private func endDrag() {
+         guard let d = drag else { return }
+-        let target = d.targetIndex
+         // No animation: the neighbours' offsets drop to 0 in the same frame
+         // the data order changes, which lands them where they already were.
+         var transaction = Transaction(animation: nil)
+         transaction.disablesAnimations = true
+         withTransaction(transaction) {
+             drag = nil
+-            holdOwnsDrag = false
+-            if target != d.originIndex { onMove(d.pageID, target) }
++            if d.targetIndex != d.originIndex { onMove(d.pageID, d.targetIndex) }
+         }
+     }
+ 
+     private func cancelDrag() {
+         withAnimation(spring) { drag = nil }
+-        holdOwnsDrag = false
+     }
+ 
+     /// Scrolls while the pointer sits in the top or bottom edge zone. A task
+@@ -430,7 +434,7 @@ struct PageSidebarReorderList<Cell: View, Footer: View>: View {
+ }
+ 
+ /// The strip between two cells: a pointer hovering it shows "+", which
+-/// inserts a page there. Touch has the Add page button instead.
++/// inserts a page there. Touch has the Add Page bar instead.
+ struct SidebarInsertGap: View {
+     let enabled: Bool
+     let action: () -> Void
+@@ -459,15 +463,19 @@ struct SidebarInsertGap: View {
+     }
+ }
+ 
+-/// The page strip's add-page control (Nov 2, 2026): a menu rather than one
+-/// fixed action. New Page Like This first - what the button used to do -
+-/// then the built-in papers, the user's own templates, and Manage Templates.
++/// The bar pinned to the bottom of the page sidebar (Nov 9, 2026). One tap
++/// on "+" adds a page after the open one, on the same paper, which is what
++/// a note-taker wants nearly every time. The arrow beside it holds the
++/// other choices: papers, a whiteboard, the user's templates.
++///
++/// It used to be a dashed box at the very end of the list, so adding a page
++/// to a long notebook meant scrolling the sidebar to its bottom first.
+ /// It takes plain values and closures; the notebook view wires the actions.
+-struct PageAddMenu: View {
++struct PageAddBar: View {
+     var canCopyCurrent: Bool
+     var templates: [Page]
++    var onAdd: () -> Void
+     var onBlank: () -> Void
+-    var onLikeThis: () -> Void
+     var onPaper: (String) -> Void
+     var onWhiteboard: () -> Void
+     var onTemplate: (Page) -> Void
+@@ -476,44 +484,56 @@ struct PageAddMenu: View {
+     @State private var managingTemplates = false
+ 
+     var body: some View {
+-        Menu {
+-            Button(action: onBlank) { Label("Blank Page", systemImage: "doc") }
+-            if canCopyCurrent {
+-                Button(action: onLikeThis) { Label("New Page Like This", systemImage: "doc.badge.plus") }
+-            }
+-            Section("Paper") {
+-                ForEach(PageTemplate.options, id: \.id) { option in
+-                    Button(option.label) { onPaper(option.id) }
+-                }
+-                Button("Whiteboard", action: onWhiteboard)
++        HStack(spacing: 0) {
++            Button(action: onAdd) {
++                Label("Page", systemImage: "plus")
++                    .font(Typography.label)
++                    .frame(maxWidth: .infinity, minHeight: Metrics.minHitTarget)
++                    .contentShape(Rectangle())
+             }
+-            Section("Templates") {
+-                ForEach(templates, id: \.id) { template in
+-                    Button(PageTemplates.displayName(template)) { onTemplate(template) }
+-                }
+-                if canCopyCurrent {
+-                    Button(action: onSaveCurrent) {
+-                        Label("Save Page as Template", systemImage: "square.and.arrow.down")
++            .buttonStyle(.plain)
++            .foregroundStyle(Color.accentColor)
++            .accessibilityLabel("Add page")
++            .accessibilityHint("Adds a page after this one")
++            .help("Add a page after this one")
++
++            Divider().frame(height: 22)
++
++            Menu {
++                Button(action: onBlank) { Label("Blank Page", systemImage: "doc") }
++                Section("Paper") {
++                    ForEach(PageTemplate.options, id: \.id) { option in
++                        Button(option.label) { onPaper(option.id) }
+                     }
++                    Button("Whiteboard", action: onWhiteboard)
+                 }
+-                Button {
+-                    managingTemplates = true
+-                } label: {
+-                    Label("Manage Templates…", systemImage: "square.grid.2x2")
++                Section("Templates") {
++                    ForEach(templates, id: \.id) { template in
++                        Button(PageTemplates.displayName(template)) { onTemplate(template) }
++                    }
++                    if canCopyCurrent {
++                        Button(action: onSaveCurrent) {
++                            Label("Save Page as Template", systemImage: "square.and.arrow.down")
++                        }
++                    }
++                    Button {
++                        managingTemplates = true
++                    } label: {
++                        Label("Manage Templates…", systemImage: "square.grid.2x2")
++                    }
+                 }
++            } label: {
++                Image(systemName: "chevron.up")
++                    .font(.footnote.weight(.semibold))
++                    .frame(width: 36, height: Metrics.minHitTarget)
++                    .contentShape(Rectangle())
+             }
+-        } label: {
+-            VStack(spacing: Space.xs) {
+-                Image(systemName: "plus")
+-                    .font(.title3)
+-                    .frame(maxWidth: .infinity, minHeight: Metrics.minHitTarget)
+-                    .background(RoundedRectangle(cornerRadius: Radius.s, style: .continuous)
+-                        .strokeBorder(Color.gray.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
+-                Text("Add page").font(.caption2).foregroundStyle(.secondary)
+-            }
++            .buttonStyle(.plain)
++            .foregroundStyle(.secondary)
++            .accessibilityLabel("Page type")
++            .accessibilityHint("Choose the paper or a template for a new page")
++            .help("Choose the paper or a template")
+         }
+-        .buttonStyle(.plain)
+-        .accessibilityLabel("Add page")
+         .sheet(isPresented: $managingTemplates) {
+             NavigationStack {
+                 PageTemplatesView()
+@@ -529,43 +549,25 @@ struct PageAddMenu: View {
+ 
+ // MARK: - Cell menu
+ 
+-/// The ellipsis menu that replaced the thumbnail's `.contextMenu` (see the
+-/// design notes at the top). Shown on the current page's cell and while a
+-/// pointer hovers; always with VoiceOver on, which has no hover.
+-struct SidebarCellMenu<MenuContent: View>: ViewModifier {
+-    let isCurrent: Bool
++/// The "..." button under every thumbnail, beside the page number. It
++/// replaced a button that showed only on the open page's thumbnail (and on
++/// hover), which nobody found for any other page.
++struct SidebarPageMenuButton<MenuContent: View>: View {
++    let pageNumber: Int
+     @ViewBuilder let menu: () -> MenuContent
+-    @State private var hovering = false
+-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+-
+-    func body(content: Content) -> some View {
+-        content
+-            .onHover { hovering = $0 }
+-            .overlay(alignment: .topTrailing) {
+-                if isCurrent || hovering || voiceOver {
+-                    Menu {
+-                        menu()
+-                    } label: {
+-                        Image(systemName: "ellipsis")
+-                            .font(.footnote.weight(.semibold))
+-                            .foregroundStyle(.primary)
+-                            .frame(width: 28, height: 28)
+-                            .background(Circle().fill(.regularMaterial))
+-                            .overlay(Circle().strokeBorder(Palette.separator, lineWidth: Metrics.hairline))
+-                            .frame(width: Metrics.minHitTarget, height: Metrics.minHitTarget)
+-                            .contentShape(Rectangle())
+-                    }
+-                    .accessibilityLabel("Page actions")
+-                    .transition(.opacity)
+-                }
+-            }
+-            .animation(Motion.quick, value: hovering)
+-    }
+-}
+ 
+-extension View {
+-    func sidebarCellMenu<MenuContent: View>(isCurrent: Bool,
+-                                            @ViewBuilder _ menu: @escaping () -> MenuContent) -> some View {
+-        modifier(SidebarCellMenu(isCurrent: isCurrent, menu: menu))
++    var body: some View {
++        Menu {
++            menu()
++        } label: {
++            Image(systemName: "ellipsis")
++                .font(.footnote.weight(.semibold))
++                .foregroundStyle(.secondary)
++                .frame(width: SidebarReorderModel.menuButtonSize.width,
++                       height: SidebarReorderModel.menuButtonSize.height)
++                .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel("Page \(pageNumber) actions")
+     }
+ }
+diff --git a/MystNotes/PageThumbnailView.swift b/MystNotes/PageThumbnailView.swift
+index da4fc4a..8e3b45c 100644
+--- a/MystNotes/PageThumbnailView.swift
++++ b/MystNotes/PageThumbnailView.swift
+@@ -21,6 +21,14 @@ nonisolated enum PageSidebarMetrics {
+         min(max(width, minimumWidth), maximumWidth)
+     }
+ 
++    /// Dragging the edge this far past the narrowest width hides the
++    /// sidebar when the finger lifts, the way a split view's column does.
++    static let collapseOvershoot: CGFloat = 36
++
++    static func shouldCollapse(proposedWidth: CGFloat) -> Bool {
++        proposedWidth < minimumWidth - collapseOvershoot
++    }
++
+     /// The width a thumbnail may take in a sidebar this wide.
+     static func thumbnailWidth(sidebarWidth: CGFloat) -> CGFloat {
+         clamped(sidebarWidth) - grabberWidth - 2 * horizontalPadding
+diff --git a/MystNotesTests/PageSidebarReorderTests.swift b/MystNotesTests/PageSidebarReorderTests.swift
+index 74b346e..e0ccce8 100644
+--- a/MystNotesTests/PageSidebarReorderTests.swift
++++ b/MystNotesTests/PageSidebarReorderTests.swift
+@@ -7,23 +7,39 @@ final class PageSidebarReorderTests: XCTestCase {
+     private let h: CGFloat = 100
+     private let gap: CGFloat = 14   // stride 114
+ 
+-    private func target(_ dragY: CGFloat, from origin: Int, count: Int = 5) -> Int {
+-        SidebarReorderModel.targetIndex(dragY: dragY, originIndex: origin, rowHeight: h, spacing: gap, count: count)
++    /// `count` rows of 100 with a 14 gap, 10 pt in from the left.
++    private func rows(_ count: Int, heights: [Int: CGFloat] = [:]) -> [Int: CGRect] {
++        var frames: [Int: CGRect] = [:]
++        var y: CGFloat = 0
++        for index in 0..<count {
++            let height = heights[index] ?? h
++            frames[index] = CGRect(x: 10, y: y, width: 120, height: height)
++            y += height + gap
++        }
++        return frames
++    }
++
++    private func target(_ dragY: CGFloat, from origin: Int, count: Int = 5, heights: [Int: CGFloat] = [:]) -> Int {
++        let frames = rows(count, heights: heights)
++        let lifted = (frames[origin] ?? CGRect(x: 10, y: 0, width: 120, height: h)).offsetBy(dx: 0, dy: dragY)
++        return SidebarReorderModel.targetIndex(lifted: lifted, originIndex: origin, frames: frames, count: count)
+     }
+ 
+     func testNoDrag_staysPut() {
+         XCTAssertEqual(target(0, from: 2), 2)
+     }
+ 
+-    func testDragDown_crossesAtHalfAStride() {
+-        XCTAssertEqual(target(56, from: 1), 1)
+-        XCTAssertEqual(target(58, from: 1), 2)
+-        XCTAssertEqual(target(114 * 2, from: 1), 3)
++    /// The lifted row passes a neighbour when its leading edge crosses the
++    /// neighbour's middle: 14 (the gap) + 50 (half the neighbour).
++    func testDragDown_passesWhenItsBottomCrossesTheNeighboursMiddle() {
++        XCTAssertEqual(target(63, from: 1), 1)
++        XCTAssertEqual(target(65, from: 1), 2)
++        XCTAssertEqual(target(114 + 65, from: 1), 3)
+     }
+ 
+-    func testDragUp_crossesAtHalfAStride() {
+-        XCTAssertEqual(target(-56, from: 3), 3)
+-        XCTAssertEqual(target(-58, from: 3), 2)
++    func testDragUp_passesWhenItsTopCrossesTheNeighboursMiddle() {
++        XCTAssertEqual(target(-63, from: 3), 3)
++        XCTAssertEqual(target(-65, from: 3), 2)
+         XCTAssertEqual(target(-114 * 3, from: 3), 0)
+     }
+ 
+@@ -36,7 +52,25 @@ final class PageSidebarReorderTests: XCTestCase {
+ 
+     func testSingleAndEmptyLists() {
+         XCTAssertEqual(target(500, from: 0, count: 1), 0)
+-        XCTAssertEqual(target(500, from: 0, count: 0), 0)
++        XCTAssertEqual(SidebarReorderModel.targetIndex(lifted: CGRect(x: 0, y: 500, width: 10, height: 10),
++                                                       originIndex: 0, frames: [:], count: 0), 0)
++    }
++
++    /// A landscape page is a short row. Passing it takes less travel than
++    /// passing a tall one, which one fixed stride got wrong.
++    func testRowsOfDifferentHeights_landWhereTheyAreDropped() {
++        // Row 2 is 40 tall: its middle is 14 + 20 below row 1's bottom.
++        XCTAssertEqual(target(33, from: 1, heights: [2: 40]), 1)
++        XCTAssertEqual(target(35, from: 1, heights: [2: 40]), 2)
++        // Past the short row (40 + 14) and half of the next tall one.
++        XCTAssertEqual(target(54 + 65, from: 1, heights: [2: 40]), 3)
++    }
++
++    func testRowsNotLaidOut_cannotBePassed() {
++        var frames = rows(5)
++        frames[3] = nil
++        let lifted = frames[1]!.offsetBy(dx: 0, dy: 10_000)
++        XCTAssertEqual(SidebarReorderModel.targetIndex(lifted: lifted, originIndex: 1, frames: frames, count: 5), 2)
+     }
+ 
+     func testNeighbourOffsets_dragDown() {
+@@ -56,21 +90,29 @@ final class PageSidebarReorderTests: XCTestCase {
+         XCTAssertEqual(offsets, [0, 0, 0, 0, 0])
+     }
+ 
+-    func testSlotOffset() {
+-        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 1, target: 3, rowStride: 114), 228)
+-        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 3, target: 1, rowStride: 114), -228)
++    func testSlotOffset_sumsTheRowsItPassed() {
++        let even = rows(5)
++        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 1, target: 3, frames: even, fallbackHeight: h, spacing: gap), 228)
++        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 3, target: 1, frames: even, fallbackHeight: h, spacing: gap), -228)
++        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 2, target: 2, frames: even, fallbackHeight: h, spacing: gap), 0)
++        let mixed = rows(5, heights: [2: 40])
++        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 1, target: 3, frames: mixed, fallbackHeight: h, spacing: gap), 54 + 114)
++        XCTAssertEqual(SidebarReorderModel.slotOffset(origin: 1, target: 2, frames: [:], fallbackHeight: h, spacing: gap), 114,
++                       "a row with no frame counts as the dragged row's height")
+     }
+ 
+-    func testDragState_countsAutoScrollTowardTheTarget() {
+-        var d = SidebarDragState(pageID: UUID(), originIndex: 0, count: 10, rowHeight: h,
++    func testDragState_countsAutoScrollAsTravel() {
++        let frames = rows(10)
++        var d = SidebarDragState(pageID: UUID(), originIndex: 0, startFrame: frames[0]!, targetIndex: 0,
+                                  startScrollOffset: 0, scrollOffset: 0)
+-        d.translation = 0
+-        XCTAssertEqual(d.targetIndex, 0)
++        XCTAssertEqual(d.liftedFrame, frames[0]!)
+         // The finger didn't move, but the list scrolled two strides.
+         d.scrollOffset = 228
+         XCTAssertEqual(d.contentDelta, 228)
+-        XCTAssertEqual(d.targetIndex, 2)
+-        XCTAssertEqual(d.liftedViewportTop, d.startViewportTop)
++        XCTAssertEqual(d.liftedFrame.minY, 228)
++        XCTAssertEqual(SidebarReorderModel.targetIndex(lifted: d.liftedFrame, originIndex: 0, frames: frames, count: 10), 2)
++        XCTAssertEqual(d.liftedViewportTop, d.startViewportTop, "it stays under the finger on screen")
++        XCTAssertEqual(d.rowStride, 114)
+     }
+ 
+     func testEdgeScrollStep() {
+@@ -92,20 +134,15 @@ final class PageSidebarReorderTests: XCTestCase {
+ 
+     // MARK: Press-and-hold hit-testing
+ 
+-    private var frames: [Int: CGRect] {
+-        // Three rows of 100 with a 14 gap, 10 pt in from the left.
+-        [0: CGRect(x: 10, y: 0, width: 120, height: 100),
+-         1: CGRect(x: 10, y: 114, width: 120, height: 100),
+-         2: CGRect(x: 10, y: 228, width: 120, height: 100)]
+-    }
+-
+     func testRowIndex_findsTheRowUnderThePress() {
++        let frames = rows(3)
+         XCTAssertEqual(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 50), frames: frames), 0)
+         XCTAssertEqual(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 120), frames: frames), 1)
+         XCTAssertEqual(SidebarReorderModel.rowIndex(at: CGPoint(x: 129, y: 327), frames: frames), 2)
+     }
+ 
+     func testRowIndex_gapsAndOutsideAreNoRow() {
++        let frames = rows(3)
+         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 107), frames: frames))
+         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 5, y: 50), frames: frames))
+         XCTAssertNil(SidebarReorderModel.rowIndex(at: CGPoint(x: 50, y: 400), frames: frames))
+@@ -119,10 +156,23 @@ final class PageSidebarReorderTests: XCTestCase {
+         XCTAssertEqual(SidebarReorderModel.rowIndex(at: CGPoint(x: 10, y: 10), frames: overlapping), 2)
+     }
+ 
+-    func testMenuCorner_isTheTopTrailing44() {
+-        let frame = frames[0]!
+-        XCTAssertTrue(SidebarReorderModel.isInMenuCorner(CGPoint(x: 120, y: 20), of: frame))
+-        XCTAssertFalse(SidebarReorderModel.isInMenuCorner(CGPoint(x: 60, y: 20), of: frame))
+-        XCTAssertFalse(SidebarReorderModel.isInMenuCorner(CGPoint(x: 120, y: 60), of: frame))
++    /// A press on the "..." button opens its menu and never lifts the page.
++    func testMenuButton_isTheBottomTrailingCorner() {
++        let frame = rows(1)[0]!   // x 10...130, y 0...100
++        let size = SidebarReorderModel.menuButtonSize
++        XCTAssertTrue(SidebarReorderModel.isOnMenuButton(CGPoint(x: 125, y: 95), of: frame))
++        XCTAssertTrue(SidebarReorderModel.isOnMenuButton(CGPoint(x: 130 - size.width + 1, y: 100 - size.height + 1), of: frame))
++        XCTAssertFalse(SidebarReorderModel.isOnMenuButton(CGPoint(x: 60, y: 95), of: frame), "the page number")
++        XCTAssertFalse(SidebarReorderModel.isOnMenuButton(CGPoint(x: 125, y: 40), of: frame), "the thumbnail")
++    }
++
++    // MARK: Collapse by dragging
++
++    func testDraggingWellPastTheNarrowestWidth_collapses() {
++        let narrowest = PageSidebarMetrics.minimumWidth
++        XCTAssertFalse(PageSidebarMetrics.shouldCollapse(proposedWidth: narrowest))
++        XCTAssertFalse(PageSidebarMetrics.shouldCollapse(proposedWidth: narrowest - 10), "a small overshoot only clamps")
++        XCTAssertTrue(PageSidebarMetrics.shouldCollapse(proposedWidth: narrowest - PageSidebarMetrics.collapseOvershoot - 1))
++        XCTAssertFalse(PageSidebarMetrics.shouldCollapse(proposedWidth: 500))
+     }
+ }
+diff --git a/MystNotesTests/PageSidebarTests.swift b/MystNotesTests/PageSidebarTests.swift
+index a8e2578..507b408 100644
+--- a/MystNotesTests/PageSidebarTests.swift
++++ b/MystNotesTests/PageSidebarTests.swift
+@@ -99,10 +99,13 @@ final class PageSidebarTests: XCTestCase {
+         return nil
+     }
+ 
+-    /// Page numbers shown in the sidebar, top to bottom, as the numbers
+-    /// 1, 2, 3...: the labels that are only digits.
++    /// Page numbers shown in the sidebar, top to bottom: the thumbnails are
++    /// labelled "Page 1", "Page 2"... ("Page 1 of 6" is the position label).
+     private func cellNumbers(in window: UIWindow) -> [Int] {
+-        labels(in: window).compactMap { Int($0) }
++        labels(in: window).compactMap { label in
++            guard label.hasPrefix("Page ") else { return nil }
++            return Int(label.dropFirst(5).prefix { $0 != "," })
++        }
+     }
+ 
+     func testRegularWidth_showsOneCellPerPageInOrder_andAddPage() async throws {
+@@ -116,6 +119,8 @@ final class PageSidebarTests: XCTestCase {
+         XCTAssertEqual(numbers, Array(1...numbers.count), "in page order, one per page (lazy: a prefix is built)")
+         XCTAssertLessThanOrEqual(numbers.count, 6)
+         XCTAssertTrue(labels(in: window).contains("Page 1 of 6"), "the position label stays")
++        XCTAssertTrue(labels(in: window).contains("Add page"), "the Add Page bar is pinned under the list")
++        XCTAssertTrue(labels(in: window).contains("Page 2 actions"), "every page has its menu, not only the open one")
+     }
+ 
+     func testCompactWidth_startsHidden_opensOverTheCanvas() async throws {
