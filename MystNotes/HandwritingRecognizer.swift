@@ -37,9 +37,12 @@ import CoreGraphics
 final class HandwritingIndexer {
     static let shared = HandwritingIndexer()
 
-    /// Long enough to mean "stopped writing", short enough that search
-    /// finds what you wrote a moment ago.
-    static let delay: TimeInterval = 12
+    /// Long enough to mean "put the pencil down". Leaving the page or the
+    /// app reads it at once (`flush`), so this only covers a page left
+    /// open and idle. It was 12 s, which is a pause to listen in a lecture:
+    /// a full-page render and an accurate Vision pass ran in every one of
+    /// those pauses, and the iPad ran hot (Nov 9, 2026).
+    static let delay: TimeInterval = 60
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
     /// The page each pending timer is for, so `flush` can run them now

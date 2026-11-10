@@ -49,6 +49,14 @@ nonisolated struct PageThumbnailRequest: Hashable, Sendable {
     /// Part of the cache key, so a change of paper re-renders. Thumbnails
     /// render `paper.outputStyle` (dark paper shows white).
     var paper: PaperStyle = .standard
+
+    /// True when `other` is this page drawn the same way with newer or
+    /// older ink: the stamp is all that differs (equal requests count).
+    func differsOnlyInInk(from other: PageThumbnailRequest) -> Bool {
+        var copy = self
+        copy.inkStamp = other.inkStamp
+        return copy == other
+    }
 }
 
 /// Composites one page - paper, imported artwork, ink - into a thumbnail.
@@ -163,6 +171,18 @@ struct PageThumbnailView: View {
     /// different size, newer ink) renders. Without it a cell went blank
     /// for a frame or two on every change, which read as flicker.
     @State private var lastShown: UIImage?
+    /// The request this cell is showing while newer ink settles. See
+    /// `inkSettleDelay`.
+    @State private var settledRequest: PageThumbnailRequest?
+
+    /// How long the open page's ink has to stay unchanged before its
+    /// thumbnail is drawn again. Every autosave (a second after each pause
+    /// in writing) gave the page a new stamp and re-rendered the whole page
+    /// through PencilKit off screen; a stroke started while that ran waited
+    /// on PencilKit for it, 1 to 1.7 s on the iPad (the `[stall]` stacks of
+    /// Nov 9, 2026). Now it is drawn once the writing stops, or at once
+    /// when the page is left.
+    static let inkSettleDelay: Duration = .seconds(5)
     #endif
 
     /// The cell takes the page's own shape rather than a fixed portrait
@@ -176,7 +196,7 @@ struct PageThumbnailView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 6).fill(PaperStyle.resolve(colorRaw: paperColorRaw, spacingRaw: lineSpacingRaw).outputStyle.fillColor)
         #if canImport(UIKit)
-            if let thumbnail = store.image(for: thumbnailRequest) ?? lastShown {
+            if let thumbnail = store.image(for: shownRequest) ?? lastShown {
                 Image(uiImage: thumbnail)
                     .resizable()
                     .scaledToFit()
@@ -191,11 +211,19 @@ struct PageThumbnailView: View {
         }
         .frame(width: cellSize.width, height: cellSize.height)
         #if canImport(UIKit)
-        .task(id: LoadID(request: thumbnailRequest, generation: store.generation)) {
+        .task(id: LoadID(request: thumbnailRequest, generation: store.generation, isSelected: isSelected)) {
             MainThreadWatchdog.checkpoint("Thumbnail.task")
-            store.request(thumbnailRequest)
+            let request = thumbnailRequest
+            if isSelected, let settledRequest, settledRequest != request, settledRequest.differsOnlyInInk(from: request) {
+                // Each new save restarts this task, so the wait is from
+                // the last one.
+                try? await Task.sleep(for: Self.inkSettleDelay)
+                guard !Task.isCancelled else { return }
+            }
+            settledRequest = request
+            store.request(request)
         }
-        .onChange(of: store.image(for: thumbnailRequest)) { _, image in
+        .onChange(of: store.image(for: shownRequest)) { _, image in
             if let image { lastShown = image }
         }
         #endif
@@ -207,6 +235,17 @@ struct PageThumbnailView: View {
     private struct LoadID: Equatable {
         var request: PageThumbnailRequest
         var generation: Int
+        /// Leaving the page ends the wait for its ink to settle.
+        var isSelected: Bool
+    }
+
+    /// What the body reads from the store. Reading a request the store
+    /// doesn't have asks for it, so while the open page's ink settles this
+    /// stays on the request already drawn.
+    private var shownRequest: PageThumbnailRequest {
+        let current = thumbnailRequest
+        if isSelected, let settledRequest, settledRequest.differsOnlyInInk(from: current) { return settledRequest }
+        return current
     }
 
     /// Background placement (stored as fractions of the page) and ink

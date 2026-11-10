@@ -39,11 +39,14 @@ nonisolated enum ShapeLineStyle: String, CaseIterable, Codable, Sendable {
 /// 5. bail out (`nil`) when nothing fits. A shape tool that guesses wrong
 ///    is worse than one that leaves the stroke alone.
 ///
-/// Lines and arrow shafts go exactly where the pen put them: from the
-/// stroke's first point to its last, at whatever angle that is (user's
-/// call, Nov 2, 2026: a line that jumped onto 0°/45°/90° moved both of its
-/// ends away from where they were aimed). Rectangles and ellipses still
-/// straighten onto the axes when they are drawn within a few degrees.
+/// Lines and arrow shafts go where the pen put them: from the stroke's
+/// first point to its last (user's call, Nov 2, 2026: a line that jumped
+/// onto 0°/45°/90° moved both of its ends away from where they were aimed).
+/// One gentle exception since Nov 9, 2026, also the user's call: a line
+/// within `lineAxisSnap` (6°) of horizontal or vertical is made exactly
+/// that. The start never moves; only the end slides onto the axis, so the
+/// line still spans what the pen spanned. No 45° snap. Rectangles and
+/// ellipses still straighten onto the axes within a few degrees.
 ///
 /// Corners come out sharp because polygon vertices are repeated three
 /// times in the `PKStrokePath` control points: the path is a cubic
@@ -121,6 +124,10 @@ nonisolated enum ShapeRecognizer {
     private static let rightAngleTolerance: CGFloat = 16 * .pi / 180
     /// Snap a rectangle to the axes when it is within this of them.
     private static let axisSnapTolerance: CGFloat = 10 * .pi / 180
+    /// A line or arrow shaft this close to horizontal or vertical is made
+    /// exactly that (the user picked 6°, Nov 9, 2026). A knob: raise it for
+    /// a stronger pull, 0 turns the snap off.
+    static let lineAxisSnap: CGFloat = 6 * .pi / 180
     /// Square when the two side lengths are within this fraction.
     private static let squareTolerance: CGFloat = 0.12
 
@@ -385,8 +392,21 @@ nonisolated enum ShapeRecognizer {
         guard chord > 0 else { return nil }
         let deviation = points.map { distanceFromSegment($0, start, end) }.max() ?? 0
         guard deviation / chord < lineDeviation else { return nil }
-        // The pen's own ends, never rotated onto an axis.
-        return RecognizedShape(kind: .line, outline: [start, end], cornerIndices: [0, 1])
+        // The pen's own start; the end too, unless the line is nearly
+        // level or upright.
+        return RecognizedShape(kind: .line, outline: [start, axisSnapped(end, from: start)], cornerIndices: [0, 1])
+    }
+
+    /// `end`, moved straight onto the horizontal or vertical through
+    /// `start` when the segment is within `lineAxisSnap` of that axis.
+    /// `start` is the anchor and never moves, and `end` keeps its position
+    /// along the axis, so the line covers the same span the pen did.
+    static func axisSnapped(_ end: CGPoint, from start: CGPoint) -> CGPoint {
+        let dx = abs(end.x - start.x), dy = abs(end.y - start.y)
+        let limit = tan(lineAxisSnap)
+        if dy <= dx * limit { return CGPoint(x: end.x, y: start.y) }
+        if dx <= dy * limit { return CGPoint(x: start.x, y: end.y) }
+        return end
     }
 
     /// An arrow drawn in one stroke: a straight shaft, then a head at the
@@ -426,10 +446,11 @@ nonisolated enum ShapeRecognizer {
               backtrack > shaftLength * 0.06         // it comes back on itself
         else { return nil }
 
-        // The shaft runs from where the pen started to the tip it drew, at
-        // the angle it was drawn (no axis snap, same as a line), and the
-        // head is rebuilt around that tip so the arrow stays straight.
-        let snappedTail = tail, snappedTip = tip
+        // The shaft runs from where the pen started to the tip it drew
+        // (level or upright when it is within a few degrees, same as a
+        // line), and the head is rebuilt around that tip so the arrow
+        // stays straight.
+        let snappedTail = tail, snappedTip = axisSnapped(tip, from: tail)
         let snappedDirection = normalized(CGVector(dx: snappedTip.x - snappedTail.x, dy: snappedTip.y - snappedTail.y))
 
         let barbAngle: CGFloat = 30 * .pi / 180

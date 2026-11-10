@@ -198,19 +198,30 @@ final class ShapeHoldRecognizer: UIGestureRecognizer {
     // MARK: Hold
 
     /// The pencil is (newly) at rest here; the hold clock starts again.
+    ///
+    /// The clock is `anchorTime`. The timer is only what looks at it: one
+    /// stays scheduled for the stroke and, when it fires early because the
+    /// pencil has moved on since, waits out the remainder. This runs for
+    /// every sample of every pen stroke, and it used to cancel a timer and
+    /// schedule a new one each time: a few hundred run-loop timer swaps a
+    /// second while writing, for a tool that is rarely held.
     private func restAt(_ location: CGPoint) {
         anchor = location
         anchorTime = CACurrentMediaTime()
-        restartTimer()
+        if timer == nil { scheduleTimer(after: holdDuration) }
     }
 
     private func restartTimer() {
         stopTimer()
+        scheduleTimer(after: holdDuration)
+    }
+
+    private func scheduleTimer(after interval: TimeInterval) {
         // Target/selector rather than the closure form: the closure is
         // `@Sendable` and this recognizer is main-actor, so the closure
         // version can't touch it without an isolation dance. A one-shot
         // timer holds its target only until it fires.
-        let timer = Timer(timeInterval: holdDuration, target: self,
+        let timer = Timer(timeInterval: interval, target: self,
                           selector: #selector(holdTimerFired), userInfo: nil, repeats: false)
         // `.common` and not the default mode: a pencil down on the canvas
         // puts the run loop in tracking mode, where a default-mode timer
@@ -221,7 +232,16 @@ final class ShapeHoldRecognizer: UIGestureRecognizer {
     }
 
     @objc private func holdTimerFired() {
-        checkForHold()
+        timer = nil
+        guard activeTouch != nil, !didHold else { return }
+        // Moved since this was scheduled: come back when the pencil has
+        // been still for the whole duration.
+        let remaining = holdDuration - (CACurrentMediaTime() - anchorTime)
+        if remaining > 0.01 {
+            scheduleTimer(after: remaining)
+        } else {
+            checkForHold()
+        }
     }
 
     private func stopTimer() {

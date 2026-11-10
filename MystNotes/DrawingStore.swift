@@ -125,9 +125,15 @@ nonisolated struct DrawingStore {
         // No readable record: a page from before the neutral format, or a
         // damaged one. The cache (or legacy file) is all there is.
         guard let drawing = legacyDrawing(for: pageID) else { return nil }
+        // The `.drawing` just read is this ink, so it stays as it is and
+        // becomes the cache: only the record and the key are written. A
+        // legacy page still names that file in `Page.drawingFileRef`, and
+        // sync hashes it. Rewriting it here changed its bytes with no new
+        // edit date, and every push then uploaded a payload no notebook
+        // file named (Nov 9, 2026).
         ids.ifNoSave(since: landed, for: pageID) {
             var map = StrokeIDMap()
-            _ = try? save(drawing, pageID: pageID, ids: &map)
+            _ = try? save(drawing, pageID: pageID, ids: &map, cacheIsOnDisk: true)
             ids.set(map, for: pageID)
         }
         return drawing
@@ -215,11 +221,19 @@ nonisolated struct DrawingStore {
         return Self.fileName(for: pageID)
     }
 
-    private func save(_ drawing: PKDrawing, pageID: UUID, ids map: inout StrokeIDMap) throws -> String {
+    /// `cacheIsOnDisk`: the `.drawing` file already holds exactly this
+    /// drawing (it was just read from it), so only its key is written.
+    private func save(_ drawing: PKDrawing, pageID: UUID, ids map: inout StrokeIDMap,
+                      cacheIsOnDisk: Bool = false) throws -> String {
         let data = StrokeCodec.encode(drawing, ids: &map)
         let record = fileURL(for: pageID)
         try writeAtomically(data, to: record)
-        try? writeCache(drawing, for: pageID, key: PayloadHash.sha256(of: data))
+        let key = PayloadHash.sha256(of: data)
+        if cacheIsOnDisk {
+            try? writeAtomically(Data(key.utf8), to: keyURL(for: pageID))
+        } else {
+            try? writeCache(drawing, for: pageID, key: key)
+        }
         return record.lastPathComponent
     }
 

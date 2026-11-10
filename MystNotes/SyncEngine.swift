@@ -569,23 +569,43 @@ nonisolated struct SyncRunner {
         // format 1) always gets one - that's the migration.
         if let remote, remote.index != nil, !remote.isConflictVersion, remote.snapshot.signature == snapshot.signature { return }
 
-        pushPayloads(for: snapshot,
-                     from: environment.localFilesDirectory(),
-                     to: workingDir.appendingPathComponent("files", isDirectory: true))
-
         let notebooksDir = workingDir.appendingPathComponent("notebooks", isDirectory: true)
         try FileManager.default.createDirectory(at: notebooksDir, withIntermediateDirectories: true)
         let remoteEntries = Dictionary((remoteIndex?.notebooks ?? []).map { ($0.id, $0) },
                                        uniquingKeysWith: { first, _ in first })
-        for notebook in snapshot.notebooks where !pending.contains(notebook.id) {
-            let url = Self.notebookFileURL(for: notebook.id, in: workingDir)
+        // The notebooks whose file this push writes: everything except a
+        // pending one and one the folder already holds exactly.
+        let outgoing = snapshot.notebooks.filter { notebook in
+            guard !pending.contains(notebook.id) else { return false }
             if let entry = remoteEntries[notebook.id],
                entry.contentSignature == notebook.contentSignature,
-               entry.settingsModifiedAt == notebook.settingsModifiedAt,
-               FileManager.default.fileExists(atPath: url.path) {
-                continue  // the folder already has this exact notebook
+               // The stamps, not the dates: the entry's date came out of a
+               // file (milliseconds) and the notebook's out of the store
+               // (finer). Compared as dates, a notebook made or renamed on
+               // this device never matched, and every push rewrote its
+               // file: 75 of 141 on a real library, each one re-uploaded
+               // by iCloud (Nov 9, 2026).
+               SnapshotDates.stamp(entry.settingsModifiedAt) == SnapshotDates.stamp(notebook.settingsModifiedAt),
+               FileManager.default.fileExists(atPath: Self.notebookFileURL(for: notebook.id, in: workingDir).path) {
+                return false  // the folder already has this exact notebook
             }
-            try writeJSON(notebook, to: url)
+            return true
+        }
+
+        // Payloads go up only with a notebook file that names them, and
+        // before it. Pushing every notebook's payloads on every push was a
+        // loop on a real library (Nov 9, 2026): a page whose file bytes
+        // changed with no new edit date (a legacy `.drawing` rewritten as
+        // a render cache) hashed to a name no notebook file in the folder
+        // held. Each push copied it up again, the orphan pass below moved
+        // it to trash, and iCloud uploaded both: 13 files per push, 4,449
+        // copies in the folder's trash.
+        pushPayloads(for: outgoing,
+                     from: environment.localFilesDirectory(),
+                     to: workingDir.appendingPathComponent("files", isDirectory: true))
+
+        for notebook in outgoing {
+            try writeJSON(notebook, to: Self.notebookFileURL(for: notebook.id, in: workingDir))
         }
 
         // Tombstones before the index: a reader that sees the new index
@@ -1122,12 +1142,12 @@ nonisolated struct SyncRunner {
     /// Puts this library's payloads in the folder under their content
     /// names. A file that already exists there is by definition identical,
     /// so nothing in `files/` is ever overwritten.
-    private func pushPayloads(for snapshot: LibrarySnapshot, from source: URL, to destination: URL) {
+    private func pushPayloads(for notebooks: [NotebookDTO], from source: URL, to destination: URL) {
         guard !environment.payloadsAreLocal else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: destination, withIntermediateDirectories: true)
 
-        for notebookDTO in snapshot.notebooks {
+        for notebookDTO in notebooks {
             for pageDTO in notebookDTO.pages {
                 for ref in Self.payloads(of: pageDTO) where ref.hash != nil {
                     let dst = destination.appendingPathComponent(ref.folderName)
