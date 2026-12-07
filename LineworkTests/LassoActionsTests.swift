@@ -134,4 +134,42 @@ final class LassoActionsTests: XCTestCase {
         canvas.drawing.strokes[1].ink.color.getRed(&red, green: nil, blue: nil, alpha: nil)
         XCTAssertEqual(red, 0, accuracy: 0.01, "the stroke outside the loop stays black")
     }
+
+    /// With fill or lasso in hand the canvas's placeholder tool is an
+    /// eraser, so its drawing gesture must be off on every canvas the
+    /// controller is handed - including one swapped back in (paged to
+    /// whiteboard and back), which used to come back switched on.
+    func testDrawingGesture_staysOffForFillAndLasso_acrossCanvasSwaps() {
+        let controller = InkSelectionController()
+        let a = PKCanvasView(), b = PKCanvasView()
+        controller.allowsDrawing = false          // fill in hand
+        controller.canvas = a
+        XCTAssertFalse(a.drawingGestureRecognizer.isEnabled)
+        controller.canvas = b
+        XCTAssertFalse(b.drawingGestureRecognizer.isEnabled)
+        controller.canvas = a
+        XCTAssertFalse(a.drawingGestureRecognizer.isEnabled, "a canvas swapped back in must not ink-erase")
+        controller.isActive = true                // lasso
+        controller.isActive = false               // and off again, still fill
+        XCTAssertFalse(a.drawingGestureRecognizer.isEnabled)
+        controller.allowsDrawing = true           // the pen
+        XCTAssertTrue(a.drawingGestureRecognizer.isEnabled)
+    }
+
+    /// A tap with the lasso offers Paste where it landed, and the paste is
+    /// centred there.
+    func testTapToPaste_centresTheInkOnTheTap() throws {
+        let controller = InkSelectionController()
+        let canvas = PKCanvasView(frame: CGRect(x: 0, y: 0, width: 800, height: 800))
+        controller.canvas = canvas
+        let stroke = line(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 110, y: 10))
+        UIPasteboard.general.setData(InkSelection.pasteboardData(for: [stroke]), forPasteboardType: InkSelection.pasteboardType)
+        controller.offerPaste(atPage: CGPoint(x: 400, y: 500))
+        controller.paste()
+        let pasted = try XCTUnwrap(canvas.drawing.strokes.first)
+        let bounds = pasted.renderBounds
+        XCTAssertEqual(bounds.midX, 400, accuracy: 1)
+        XCTAssertEqual(bounds.midY, 500, accuracy: 1)
+        XCTAssertTrue(controller.hasSelection, "the paste comes in selected")
+    }
 }

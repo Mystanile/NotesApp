@@ -91,16 +91,22 @@ final class PagedCanvasHostView: CanvasHostView, CanvasViewportHost {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard canvas != nil, bounds.width > 0, bounds.height > 0,
+        // `setZoomScale` lays this view out again from inside a fit. Fitting
+        // there to the new size and then letting the outer fit finish with
+        // its old one left the canvas at the wrong zoom - ink off the paper,
+        // the lasso box off the ink - after any resize that landed
+        // mid-fit (a keyboard, a rotation). The outer pass re-checks below.
+        guard !isApplyingGeometry, canvas != nil, bounds.width > 0, bounds.height > 0,
               pageSize.width > 0, pageSize.height > 0 else { return }
 
-        if bounds.size != lastFittedBounds {
+        var passes = 0
+        while bounds.size != lastFittedBounds, passes < 3 {
+            passes += 1
             let isNewPage = lastFittedBounds == .zero
             lastFittedBounds = bounds.size
             if isNewPage { fitPage() } else { resizeKeepingZoom() }
-        } else {
-            centerPage()
         }
+        if passes == 0 { centerPage() }
         publishViewport(deferred: true)
     }
 
@@ -412,6 +418,7 @@ struct PencilCanvasView: UIViewRepresentable {
         // toolbar) - setting it here too would just fight that and flash the
         // default tool when switching page types.
         host.embed(canvasView)
+        UITestProbe.publish(canvasView)
 
         context.coordinator.canvas = canvasView
         context.coordinator.host = host
@@ -639,6 +646,7 @@ struct PencilCanvasView: UIViewRepresentable {
         // MARK: PKCanvasViewDelegate
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            UITestProbe.publish(canvasView)
             // A held stroke has just been committed: swap it for its shape
             // before anything else looks at it.
             if !isApplyingShapeSnap, shapeSnap.pending != nil {
@@ -674,6 +682,34 @@ struct PencilCanvasView: UIViewRepresentable {
             host?.centerPage()
             host?.publishViewport()
         }
+    }
+}
+/// UI tests launch with `-uiTestProbe YES` and read the page's stroke count
+/// off the canvas: element "canvas", value "N strokes". Off otherwise, so
+/// VoiceOver never sees it.
+enum UITestProbe {
+    static let isOn = UserDefaults.standard.bool(forKey: "uiTestProbe")
+    private static let tag = 0x5072_6F62
+
+    /// A 1pt label beside the canvas: PencilKit hides the canvas's own
+    /// accessibility properties.
+    static func publish(_ canvas: PKCanvasView) {
+        guard isOn, let host = canvas.superview else { return }
+        let probe = host.viewWithTag(tag) ?? {
+            let view = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            view.tag = tag
+            view.isAccessibilityElement = true
+            view.accessibilityIdentifier = "canvas"
+            host.addSubview(view)
+            return view
+        }()
+        let b = canvas.drawing.strokes.isEmpty ? .zero : canvas.drawing.bounds, z = canvas.zoomScale
+        let window = canvas.convert(CGRect(x: b.minX * z, y: b.minY * z, width: b.width * z, height: b.height * z), to: nil)
+        func r(_ v: CGFloat) -> Int { v.isFinite ? Int(v.rounded()) : 0 }
+        probe.accessibilityValue = "\(canvas.drawing.strokes.count) strokes; zoom \(String(format: "%.3f", z)); "
+            + "offset \(r(canvas.contentOffset.x)),\(r(canvas.contentOffset.y)); inset \(r(canvas.contentInset.left)),\(r(canvas.contentInset.top)); "
+            + "ink page \(r(b.minX)),\(r(b.minY)),\(r(b.width)),\(r(b.height)); ink window \(r(window.minX)),\(r(window.minY)),\(r(window.width)),\(r(window.height)); "
+            + "frame \(r(canvas.frame.minX)),\(r(canvas.frame.minY)),\(r(canvas.frame.width)),\(r(canvas.frame.height)); content \(r(canvas.contentSize.width)),\(r(canvas.contentSize.height))"
     }
 }
 #else

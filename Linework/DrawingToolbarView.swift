@@ -107,14 +107,14 @@ struct DrawingToolState: Equatable {
             return PKInkingTool(.marker, color: highlighterColor.fixedUIColor.withAlphaComponent(0.4), width: highlighterWidth)
         case .eraser:
             return PKEraserTool(eraserType, width: eraserWidth)
-        case .fill:
-            // Fill isn't a real PKTool - NotebookDetailView stands the
-            // canvas's drawing gesture down while it's active and a tap on
-            // the host goes to FillTool instead (`onFillTap`). This is just
-            // an inert fallback so canvasView.tool always has a valid value.
-            return PKLassoTool()
-        case .lasso:
-            return PKLassoTool()
+        case .fill, .lasso:
+            // Neither is a PencilKit tool: `applyToolState` stands the
+            // canvas's drawing gesture down for both, and our own
+            // recognizers take the Pencil. This is only an inert value for
+            // `canvasView.tool`. Never `PKLassoTool`: PencilKit's lasso
+            // answers taps by itself ("Select All", "Insert Space") and
+            // its menu pushed ours off screen.
+            return PKEraserTool(.vector)
         }
     }
 }

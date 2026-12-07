@@ -62,7 +62,6 @@ final class InkSelectionController: NSObject {
     @ObservationIgnored weak var canvas: PKCanvasView? {
         didSet {
             guard canvas !== oldValue else { return }
-            oldValue?.drawingGestureRecognizer.isEnabled = true
             Self.gateCanvasGestures(of: oldValue, locked: false)
             clear()
             applyActivity()
@@ -154,8 +153,19 @@ final class InkSelectionController: NSObject {
         menuHost = nil
     }
 
+    /// Whether the current tool inks at all - false for the fill as well
+    /// as the lasso. Set by `applyToolState` before anything else, so a
+    /// canvas handed over here (a page swap, paged to whiteboard) is put in
+    /// the right state at once: with fill or lasso in hand the canvas's
+    /// placeholder tool is an eraser, and its drawing gesture must never be
+    /// on.
+    @ObservationIgnored var allowsDrawing = true {
+        didSet { if allowsDrawing != oldValue { applyActivity() } }
+    }
+
     private func applyActivity() {
-        canvas?.drawingGestureRecognizer.isEnabled = !isActive
+        let inks = allowsDrawing && !isActive
+        if let canvas, canvas.drawingGestureRecognizer.isEnabled != inks { canvas.drawingGestureRecognizer.isEnabled = inks }
         for recognizer in recognizers { recognizer.isEnabled = isActive }
     }
 
@@ -163,6 +173,7 @@ final class InkSelectionController: NSObject {
 
     func clear() {
         menuHost?.dismissSelectionMenu()
+        pasteTarget = nil
         fingerprints = []
         corners = nil
         inkBoundsAfterChange = nil
@@ -177,6 +188,14 @@ final class InkSelectionController: NSObject {
     func select(lasso loop: [CGPoint]) {
         display.lasso = []
         guard let canvas else { return clear() }
+        // A tap rather than a loop: offer Paste there. Without this an
+        // iPad had no way to paste at all - the menu only opened on a
+        // selection or a Mac's right-click.
+        if let first = loop.first, loop.allSatisfy({ hypot($0.x - first.x, $0.y - first.y) < 12 }) {
+            clear()
+            offerPaste(atPage: first)
+            return
+        }
         let drawing = canvas.drawing
         let indices = InkSelection.strokeIndices(of: drawing, insideLasso: loop)
         guard !indices.isEmpty else { return clear() }
@@ -428,6 +447,12 @@ final class InkSelectionController: NSObject {
               let strokes = InkSelection.strokes(fromPasteboardData: data), !strokes.isEmpty else { return }
         // Each paste of the same copy steps further, so they never stack
         // exactly; one that would land off screen goes to its middle.
+        if let target = pasteTarget {
+            pasteTarget = nil
+            let bounds = strokes.reduce(CGRect.null) { $0.union($1.renderBounds) }
+            insert(InkSelection.reidentified(strokes), offsetBy: CGPoint(x: target.x - bounds.midX, y: target.y - bounds.midY))
+            return
+        }
         pasteCount += 1
         let step = CGPoint(x: Self.copyOffset.x * CGFloat(pasteCount), y: Self.copyOffset.y * CGFloat(pasteCount))
         insert(InkSelection.reidentified(strokes), offsetBy: Self.onScreen(strokes, offsetBy: step, visible: visiblePageRect))
@@ -435,6 +460,17 @@ final class InkSelectionController: NSObject {
 
     /// Pastes since the last copy.
     private var pasteCount = 0
+    /// Where a tap on empty page asked for Paste, in page points.
+    @ObservationIgnored private var pasteTarget: CGPoint?
+
+    /// The Paste-only menu at a page point, if the clipboard holds ink.
+    func offerPaste(atPage point: CGPoint) {
+        guard Self.pasteboardHasInk, let canvas else { return }
+        pasteTarget = point
+        guard let host = menuHost else { return }
+        let zoom = max(canvas.zoomScale, 0.0001)
+        menuHost?.presentSelectionMenu(at: canvas.convert(CGPoint(x: point.x * zoom, y: point.y * zoom), to: host))
+    }
 
     /// The part of the page on screen, in page coordinates.
     private var visiblePageRect: CGRect? {
@@ -562,9 +598,12 @@ final class InkSelectionController: NSObject {
         }
     }
 
+    /// A finger tap: off the selection lets go of it; on empty page,
+    /// with nothing selected, offers Paste.
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
-        clear()
+        if hasSelection { return clear() }
+        offerPaste(atPage: pagePoint(of: recognizer))
     }
 }
 
@@ -574,9 +613,13 @@ extension InkSelectionController: UIGestureRecognizerDelegate {
     /// selected none of them begin, and fingers pan and zoom the page as
     /// usual.
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if recognizer === tapOutside, !hasSelection { return Self.pasteboardHasInk }
         guard hasSelection else { return false }
         switch recognizer {
-        case fingerPan: return contains(pagePoint: pagePoint(of: recognizer))
+        // A finger that draws (Draw with Finger) is already moving the
+        // selection through the lasso recognizer; a second mover doubled
+        // every drag.
+        case fingerPan: return !lasso.hasTrackedTouch && contains(pagePoint: pagePoint(of: recognizer))
         case tapOutside: return !contains(pagePoint: pagePoint(of: recognizer))
         default: return true
         }

@@ -17,6 +17,9 @@ extension NotebookDetailView {
         // Named in the log so a stall while switching tools or colours
         // says so - see MainThreadWatchdog.
         MainThreadWatchdog.checkpoint("DetailView.applyToolState")
+        // First: whatever canvas the lasso controller holds or is handed
+        // takes its drawing gesture state from this.
+        inkSelection.allowsDrawing = toolState.activeKind != .lasso && toolState.activeKind != .fill
         canvasView.tool = toolState.pkTool
         // Our lasso, not PencilKit's, on every page type.
         inkSelection.canvas = canvasView

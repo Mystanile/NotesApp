@@ -349,9 +349,14 @@ final class InkSelectionTests: XCTestCase {
         controller.select(lasso: rect(CGRect(x: 0, y: 0, width: 100, height: 100)))
         let next = PageCanvasView()
         controller.canvas = next
-        XCTAssertTrue(canvas.drawingGestureRecognizer.isEnabled, "the old canvas inks again")
         XCTAssertFalse(next.drawingGestureRecognizer.isEnabled)
         XCTAssertFalse(controller.hasSelection, "a selection never outlives its page")
+        // A canvas handed back takes the tool state as it is now, rather
+        // than being switched on as it was let go (Dec 6, 2026: with the
+        // fill's eraser placeholder that could erase).
+        controller.isActive = false
+        controller.canvas = canvas
+        XCTAssertTrue(canvas.drawingGestureRecognizer.isEnabled, "back with the pen in hand, it inks")
     }
 
     // MARK: - What PencilKit does with a scale
