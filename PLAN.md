@@ -1,4 +1,4 @@
-# MystNotes: build plan
+# Linework: build plan
 
 A fresh session continues from this file. Read the Handoff section first, then Status. The milestone detail and exit criteria are in `Docs/PROJECT_PLAN.md`. Work that is not in the current task goes in `Docs/BACKLOG.md`.
 
@@ -16,7 +16,7 @@ The user listed 16 items and left Claude to work alone for the day. Decisions:
 - **Nothing in this run was built.** The session ran in a Linux container with no Xcode. Every item from today is tagged **[not built]**: it was only syntax-checked with the Linux `swiftc -parse`, which does not type-check UIKit, SwiftUI or PencilKit. Tests were written but not run. First job on the Mac: build, fix the compile errors, run `.claude/hooks/run-tests.sh`.
 - **Branch:** `linework-2026-11-02`, started from `m2-graph` at `4a1b45f`. Pushed to GitHub. `m2-graph` is untouched.
 - **Commit gate:** `guard.sh` lets a commit through without a test log only when `xcodebuild` is missing and the message says `[not built]`. The user approved this exemption.
-- **Name:** the app is now **Linework** (user's pick). Only user-facing names change. The bundle id `com.mozynas.Mystnotes`, the sync folder name `Mystnotes`, the Xcode target and the Swift file names stay, so the existing library and sync folder keep working. The GitHub repo rename is for the user (Settings, rename to `linework`); GitHub redirects the old URL.
+- **Name:** the app is now **Linework** (user's pick). Only user-facing names change. The bundle id `com.mozynas.Mystnotes`, and the `Mystnotes` folder inside the sync folder stay, so the existing library and sync folder keep working. The GitHub repo rename is for the user (Settings, rename to `linework`); GitHub redirects the old URL.
 - **AI (reverses the locked "no network AI in v1" and the §5 non-goal, at the user's request):** opt-in, off by default, bring-your-own keys for Featherless (text) and ElevenLabs (voice), kept in the Keychain. Nothing is sent unless the user asks for it. The AI can write on a page in the user's own handwriting, built from an alphabet sheet they write once.
 - **`/design-taste-frontend-v1` was not installed** in this session. UI work followed Apple's HIG instead.
 
@@ -109,7 +109,7 @@ The user's report and what changed. All [tests only] until the user checks the n
 
 ### Round 2, Nov 2 evening (all [not built])
 
-- [x] Compile audit of every file written today, in three groups. Fixed: a main-actor call from a nonisolated struct (`LibraryMapData.layoutInput`), a nested `Body` type colliding with `ButtonStyle.Body`, tuple key paths in `ForEach`, main-actor reads inside `Canvas` closures, CGFloat/Double mixes, test thread probes, and stale "Mystnotes Backup" strings in two test files. `GraphForceLayout` and `GraphFilter` typecheck under Swift 6 with the Linux compiler. The project builds as Swift 5 with approachable concurrency, so most isolation issues are warnings, not errors.
+- [x] Compile audit of every file written today, in three groups. Fixed: a main-actor call from a nonisolated struct (`LibraryMapData.layoutInput`), a nested `Body` type colliding with `ButtonStyle.Body`, tuple key paths in `ForEach`, main-actor reads inside `Canvas` closures, CGFloat/Double mixes, test thread probes, and stale "Linework Backup" strings in two test files. `GraphForceLayout` and `GraphFilter` typecheck under Swift 6 with the Linux compiler. The project builds as Swift 5 with approachable concurrency, so most isolation issues are warnings, not errors.
 - [x] Library sorting (user request): Date Edited, Date Created, Title or Custom, either direction, Grid or List, remembered per device. Custom: Arrange, then drag. `Notebook.manualOrder` syncs as a notebook setting (format 5, `liftModifiedAt: false` so a reorder doesn't change Edited dates). Folder custom order is per device: folders have no settings clock. Moving a notebook to another folder clears its position.
 - [x] Laser pointer in Present, Duplicate Page (with ink, new stroke ids), Go to Page (Cmd-G, or tap "Page N of M").
 - [x] Paper colour (white, cream, dark) and line spacing (narrow, normal, wide), app-wide. Dark is writing-only: exports and thumbnails stay white.
@@ -164,9 +164,9 @@ Branch and build:
 
 - Work on `m2-graph`. It has every change from `m1-batch-2026-09-25` plus the M2 work. The last M1 commit `9f9b4b2` came in as the cherry-pick `1978a07`, so git still lists `m1-batch-2026-09-25` as not merged. Neither branch is merged into `main` (last commit `3ab3810`, Sept 25).
 - The last full test run passed: 327 tests, 2 skipped, 0 failures, on Oct 24 (`.claude/last-test.log`).
-- Oct 24: simulator probes (`MystNotesTests/SimProbe*Tests.swift`) checked the iPad list as far as the simulator allows; what each showed is under "Owed on the iPad". Their pictures go to `/tmp/mystnotes-probes/`.
+- Oct 24: simulator probes (`LineworkTests/SimProbe*Tests.swift`) checked the iPad list as far as the simulator allows; what each showed is under "Owed on the iPad". Their pictures go to `/tmp/linework-probes/`.
 - M2 raises the sync format to 3, and smart folders (Oct 22) to 4. A device on an older build refuses the folder. Install the same build on the iPad and the Mac before you sync.
-- A full copy of the iPad's data is in `~/Desktop/MystNotes-iPad-backup-2026-10-10/` (289 MB).
+- A full copy of the iPad's data is in `~/Desktop/Linework-iPad-backup-2026-10-10/` (289 MB).
 - The iPad runs an M1 build (sync format 2) from `m1-batch-2026-09-25` at `d6c7a0e`. It was built at 12:46 on Oct 10 (reflog and `.claude/real-build.log`) and launched at 12:47 (16:47 UTC in the iPad log). No M2 feature was used on the iPad.
 - After a device on the M2 build syncs, the iPad refuses the folder until it also gets the M2 build.
 
@@ -201,11 +201,11 @@ Open bugs:
 - [x] Fixed a lost save: two first saves of a new page at once made the second fail (`34cfc2c`). [tests only]
 - [x] Sync says what is still downloading (`eef81a3`). [tests only]
 - [x] Whiteboards use our lasso (`b91461b`). [tests only]
-- [x] `MystNotesDetailView.swift` split into 7 files, with no change in behavior. [tests only]
+- [x] `NotebookDetailView.swift` split into 7 files, with no change in behavior. [tests only]
 - [x] An older background save of a page can no longer overwrite newer ink. Each save takes a ticket when it is asked for, and a load cannot put an older record's stroke ids over a newer save's (Oct 22). [tests only]
 
 - [x] Imported PDF and image pages go in after the page you are on, not at the end (Oct 22). [tests only]
-- [x] Import from the library: "Import PDF or Image" in the + menu makes a notebook named after the file, several files at once. Dropping a PDF or image on the library does the same. "Open in Mystnotes" from Files or another app's share sheet. Notebook Import > From Files takes several files (Oct 22). [tests only] for the notebook from a file. Not tried: the picker, the drop and Open In on a device.
+- [x] Import from the library: "Import PDF or Image" in the + menu makes a notebook named after the file, several files at once. Dropping a PDF or image on the library does the same. "Open in Linework" from Files or another app's share sheet. Notebook Import > From Files takes several files (Oct 22). [tests only] for the notebook from a file. Not tried: the picker, the drop and Open In on a device.
 
 - [x] Shape tool fixes (Oct 22): the eraser and lasso no longer snap; a snap only replaces the held stroke, never one added by an undo or paste; size limits follow the zoom; snapped pencil strokes keep their tilt and opacity; whiteboards show the snap preview; tilted ellipses snap as themselves. [tests only] for the recognizer. Not tried with the Pencil.
 
@@ -239,7 +239,7 @@ Open bugs:
 
 ### Owed on the iPad before M1 exits
 
-All of these are still owed on the iPad. On Oct 24 the simulator probes (`MystNotesTests/SimProbe*Tests.swift`) checked what a hosted test can check without a Pencil, a camera or a real touch. After each item: what the simulator showed.
+All of these are still owed on the iPad. On Oct 24 the simulator probes (`LineworkTests/SimProbe*Tests.swift`) checked what a hosted test can check without a Pencil, a camera or a real touch. After each item: what the simulator showed.
 
 - [x] The `[adjust]` log from one image resize. Void: the log is gone (`da33c62`). Simulator: the handles and the picture land on the same corners after a resize at zoom 1.5.
 - [ ] Sticker pinch and rotate. Simulator: a pinched and turned sticker draws at its scale and angle about its centre, at every zoom, and keeps them after a reload. Not shown: the two-finger gesture.
@@ -282,7 +282,7 @@ The sections below are copied word for word from `CLAUDE.md`. Only the headings 
 
 Already working, don't rebuild: custom PencilKit toolbar with 5 ink types and per-tool color/width memory, highlighter, vector and bitmap erasers, our own lasso (move, pinch-resize, rotate, cut/copy/paste/duplicate — `InkSelection`, Sept 19, 2026; the whiteboard still has PencilKit's), shape recognition (hold-to-snap, solid/dashed/dotted), fill/bucket tool, per-page canvas with real zoom, PDF and image import from Photos / Files / ⌘V / drag with crop/rotate/resize (any number per page, stacked — Sept 19, 2026), nested folders, notebook covers, thumbnail strip, four templates (drawn under imported artwork, and in thumbnails and exports), whiteboard page type, multi-window, presentation mode, Vision OCR handwriting search with tap-through results, page and notebook export, onboarding, login, settings, tutorial notebook, and folder-based sync. Added Sept 25, 2026 (`m1-batch-2026-09-25`): the mouse draws on a Mac, stickers resize/rotate, stickers/links/text in exports and thumbnails with working PDF links, lasso recolour/copy-as-image/convert-to-text, Engineering and Cornell paper, page sizes, favourites/bookmarks/page names/outline, Markdown and whole-library export, note lock, document scanning, pen presets, text-box lists, lasso corner handles, toolbar choices, daily backup, trash restore, New Page Like This.
 
-**Oct 10, 2026 (autonomous day, `Docs/CHANGES_2026-10-10.md`):** M1 is done except for the checks on the iPad. M2 has started on `m2-graph` with your approval: links are graph edges (sync format 3), there is a "Linked from" box, lasso "Link This To…", a Page Map with draggable cards (`Notebook.graphLayout`), page tags (`Page.tags`, `PageTags`), `[[` mentions in text boxes (`Link.kind == "mention"`, no tap anchor), and link cleanup when a page is deleted. `MystNotesDetailView.swift` is split into `MystNotesDetailView+*.swift`.
+**Oct 10, 2026 (autonomous day, `Docs/CHANGES_2026-10-10.md`):** M1 is done except for the checks on the iPad. M2 has started on `m2-graph` with your approval: links are graph edges (sync format 3), there is a "Linked from" box, lasso "Link This To…", a Page Map with draggable cards (`Notebook.graphLayout`), page tags (`Page.tags`, `PageTags`), `[[` mentions in text boxes (`Link.kind == "mention"`, no tap anchor), and link cleanup when a page is deleted. `NotebookDetailView.swift` is split into `NotebookDetailView+*.swift`.
 
 **~~One shipped tool is broken (M1).~~ Both are fixed.** ~~The shape tool~~ — rebuilt Sept 15, 2026 and given a second pass Sept 18 after field use: the hold timer was scheduled in the default run-loop mode, which never fires while a pencil is down (`.common` now, plus an elapsed-time check in `touchesMoved`); a line with a hook on the end came back as an arrow; snapped shapes were drawn at the tool's heaviest possible mark instead of the weight of the stroke they replace; lines didn't snap to the axes; there were no dashed or dotted shapes. All fixed, 29 tests. Still owed on the iPad: that the host's recognizer receives the Pencil touch during a PencilKit stroke. ~~The fill tool~~ fixed Sept 25, 2026 after logging on the iPad showed the coordinates were right all along: its strokes were too thin for PencilKit to draw (`TOOL_FIXES.md` Part 2). Full diagnosis and acceptance criteria in `Docs/TOOL_FIXES.md` — part 4 is the lasso rebuild (Sept 19), part 3 covers the imported-image bugs fixed Sept 18 (a photo import wiped the page template; artwork vanished on page turns; no Files/paste/drag import on a Mac).
 
@@ -290,7 +290,7 @@ Already working, don't rebuild: custom PencilKit toolbar with 5 ink types and pe
 
 1. ~~**`SyncEngine` can silently destroy a page.**~~ **Fixed (M0 tasks 4–5, Sept 12, 2026).** Merge is now per page on `Page.modifiedAt`; `rebuild()` is gone; pages update in place; a same-page conflict keeps the loser's ink in `trash/`; page deletions travel as `.page` tombstones and an edit newer than the deletion wins. `SyncTests` pins all of it, including the §1.2 scenario in both orders.
 2. ~~**`library.json` holds the entire library in one file**~~ **Closed (M0 tasks 6–15, Sept 12, 2026).** Split into `index.json` + `notebooks/<uuid>.json` with partial push/pull, index history, `tombstones.json`, content-addressed payloads, trash-not-delete, debounced push, folder watching, non-blocking downloads, one storage root — and iCloud conflict versions read and merged (task 8; the spike found outcome B on real hardware).
-3. ~~**There are no tests.**~~ **Fixed (M0 tasks 1–3).** `MystNotesTests/` — sync harness, durability, codec, fidelity, watcher, debouncer, diagnostics, shape, artwork and performance suites, 125 tests green. Run on the iPad simulator: boot it first (see gotchas), then `xcodebuild test -scheme MystNotes -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'`.
+3. ~~**There are no tests.**~~ **Fixed (M0 tasks 1–3).** `LineworkTests/` — sync harness, durability, codec, fidelity, watcher, debouncer, diagnostics, shape, artwork and performance suites, 125 tests green. Run on the iPad simulator: boot it first (see gotchas), then `xcodebuild test -scheme Linework -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'`.
 
 
 ### M0 — done (Sept 25, 2026)

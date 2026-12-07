@@ -1,6 +1,6 @@
 ---
 name: invariant-reviewer
-description: Reviews the current git diff against MystNotes' non-negotiable invariants and concurrency gotchas. Use before committing changes to sync, persistence, canvas or rendering code.
+description: Reviews the current git diff against Linework' non-negotiable invariants and concurrency gotchas. Use before committing changes to sync, persistence, canvas or rendering code.
 model: sonnet
 tools: Bash, Read, Grep, Glob
 ---

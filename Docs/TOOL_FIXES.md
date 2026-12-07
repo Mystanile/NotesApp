@@ -2,7 +2,7 @@
 
 **Date:** September 12, 2026 (parts 1–2), September 18, 2026 (part 3), September 19, 2026 (part 4)
 **Milestone:** M1
-**Files:** `ShapeRecognizer.swift`, `ShapeHoldRecognizer.swift`, `FillTool.swift`, `MystNotesDetailView.swift`, `DrawingToolbarView.swift`, `PageBackgroundView.swift`, `ImportedPageBackgroundView.swift`, `BitmapStore.swift`, `ImportedArtwork.swift`, `CanvasGestures.swift`
+**Files:** `ShapeRecognizer.swift`, `ShapeHoldRecognizer.swift`, `FillTool.swift`, `NotebookDetailView.swift`, `DrawingToolbarView.swift`, `PageBackgroundView.swift`, `ImportedPageBackgroundView.swift`, `BitmapStore.swift`, `ImportedArtwork.swift`, `CanvasGestures.swift`
 
 Shipped tools that don't work well enough to keep as-is. Each part is the diagnosis, not the fix, so the fix can be argued with before it's written.
 
@@ -307,7 +307,7 @@ The lasso was `PKLassoTool`. It selects and moves, and offers Cut/Copy/Delete/Du
 - **Storage.** A move, resize or rotate is folded into each stroke's `transform`, never into its points. Stroke identity is `creationDate + randomSeed` (`StrokeIDMap.Fingerprint` ignores the transform on purpose), so IDs survive (invariant 6) and the record stores the full affine. **Measured, not assumed:** PencilKit scales the ink *width* with a scale transform (`testScaleTransform_scalesInkWidthToo`, inked area ~4× for 2×), so a doubled word reads as the same handwriting drawn bigger.
 - **Never lose ink.** Each gesture step rewrites `canvas.drawing` with every stroke present and only the selected transforms changed. The canvas always holds the complete drawing, so an autosave landing mid-gesture saves complete ink (invariant 1). The step is committed once, as one `setDrawingUndoably`, when the last finger lifts — one undo per drag, pinch or twist, however many fingers took part.
 - **Staleness.** The selection is remembered as fingerprints, not indices. An undo, an erase or a page change that removes a selected stroke makes the selection let go instead of acting on whatever is at those indices now; an undo that moves the ink without removing it re-syncs the box on the next gesture.
-- **Copies.** Duplicate and Paste go through `reidentified`: each copy gets its own `creationDate` (a millisecond apart), so no copy ever shares a fingerprint with its original or with another copy. Ink travels on the pasteboard as PencilKit's archive under `com.mozynas.mystnotes.ink`, so it is never mistaken for a picture; ⌘C / ⌘X / ⌘V reach it through `CanvasHostView`.
+- **Copies.** Duplicate and Paste go through `reidentified`: each copy gets its own `creationDate` (a millisecond apart), so no copy ever shares a fingerprint with its original or with another copy. Ink travels on the pasteboard as PencilKit's archive under `com.mozynas.linework.ink`, so it is never mistaken for a picture; ⌘C / ⌘X / ⌘V reach it through `CanvasHostView`.
 - **The page holds still.** A resize used to zoom the whole page with it: `isScrollEnabled = false` stands down a `UIScrollView`'s pan only, and the canvas's pinch kept going under the selection. The controller now disables the canvas's pan *and* pinch the moment a selection exists, synchronously (`gateCanvasGestures`), and the image handles' path got the same pinch line in `PencilCanvasView.configure`. `testController_selectionHoldsThePageStill`.
 - **Scope.** Paged pages only; the whiteboard keeps `PKLassoTool` (backlog).
 

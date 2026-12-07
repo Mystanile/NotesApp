@@ -81,7 +81,7 @@ There's no separate graph database. A `Link` has a kind (plain link, mention, no
 
 ## Running it
 
-Open `MystNotes.xcodeproj` in Xcode and run. It needs iPadOS 26.5 or later, and the Mac build uses Catalyst. A free Apple developer account is enough to sign it. The Xcode target is still called `MystNotes`, the app's working name.
+Open `Linework.xcodeproj` in Xcode and run. It needs iPadOS 26.5 or later, and the Mac build uses Catalyst. A free Apple developer account is enough to sign it. The Xcode target is still called `Linework`, the app's working name.
 
 An Apple Pencil helps. On an iPad the finger pans and the Pencil draws. On a Mac the mouse draws.
 
@@ -90,8 +90,8 @@ Run the tests on the iPad simulator with `.claude/hooks/run-tests.sh`. It boots 
 ## Project layout
 
 ```
-MystNotes/
-  MystNotesModels.swift       SwiftData models (the index, not the source of truth)
+Linework/
+  Models.swift       SwiftData models (the index, not the source of truth)
   DrawingStore.swift          the only reader and writer of ink files
   StrokeCodec.swift           the neutral stroke format and its stroke IDs
   SyncEngine.swift            folder sync, merged per page
@@ -105,8 +105,8 @@ MystNotes/
   SearchIndex.swift           typed text, handwriting and PDF text
   AIClient.swift              the opt-in study helper
   DesignSystem.swift          spacing, type, colour and shared components
-  MystNotesDetailView*.swift  the page editor, split by concern
-MystNotesTests/               sync harness, durability, codec and performance suites
+  NotebookDetailView*.swift  the page editor, split by concern
+LineworkTests/               sync harness, durability, codec and performance suites
 Docs/                         project plan, format spec, competitive gaps, brand
 ```
 

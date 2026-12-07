@@ -49,9 +49,9 @@ Entering Airplane Mode froze the iPad for ~10 s and iOS killed the app (`0x8BADF
 - [ ] `iCloud Drive/MystSpike` already exists and is empty (left from §1.5). Use it. Do not use your real notes folder.
 - [ ] Build and run the app on the **iPad** from Xcode (Debug). Settings → Sync → *Choose Sync Folder…* → `MystSpike`. Status should read "synced" (or similar) within a few seconds.
 - [ ] Create one notebook, title `Spike`, with **4 pages**. Draw a distinct mark on each page (write the page number). Settings → *Sync Now*.
-- [ ] On the **Mac** (Finder → iCloud Drive → MystSpike → Mystnotes), confirm you see `index.json`, `tombstones.json`, `notebooks/`, `files/`, `index-history/`. Note how long they took to appear: ______ s.
+- [ ] On the **Mac** (Finder → iCloud Drive → MystSpike → Linework), confirm you see `index.json`, `tombstones.json`, `notebooks/`, `files/`, `index-history/`. Note how long they took to appear: ______ s.
 - [ ] Build and run on the **Mac** (Catalyst, Debug). Settings → Sync → choose `MystSpike`. Confirm the `Spike` notebook appears with 4 pages and the right marks.
-- [ ] On **both** devices: Settings → *Write Sync Diagnostics*. Two files appear in `MystSpike/Mystnotes/diagnostics/`. Open one and confirm it lists every file with `isUbiquitousItem=true`. If it says `false` or `nil` on either device, **stop and record that in §5** — it means that device isn't seeing the folder as an iCloud item at all, which changes everything.
+- [ ] On **both** devices: Settings → *Write Sync Diagnostics*. Two files appear in `MystSpike/Linework/diagnostics/`. Open one and confirm it lists every file with `isUbiquitousItem=true`. If it says `false` or `nil` on either device, **stop and record that in §5** — it means that device isn't seeing the folder as an iCloud item at all, which changes everything.
 
 Baseline diagnostics, read from the Mac in Finder:
 
@@ -71,7 +71,7 @@ The engine writes `index.json` and `tombstones.json` on every push, so this exer
 - [ ] **Mac:** open `Spike`, page 2, draw a big **"M"**. Settings → *Sync Now*. Same expectation.
 - [ ] **Still offline, both:** Settings → *Write Sync Diagnostics*. (These reports show the offline state — `isUploaded=false` is expected.)
 - [ ] **Go online on both** within a few seconds of each other. Start a timer.
-- [ ] **Wait 2 minutes without touching the app on either device.** Watch `MystSpike/Mystnotes/` in Finder on the Mac. Record every file that appears, disappears, or is renamed in the table below. Sort Finder by *Date Modified*.
+- [ ] **Wait 2 minutes without touching the app on either device.** Watch `MystSpike/Linework/` in Finder on the Mac. Record every file that appears, disappears, or is renamed in the table below. Sort Finder by *Date Modified*.
 - [ ] After 2 min: **both** devices → *Write Sync Diagnostics*. (Do this *before* Sync Now — we want the OS's view before the engine touches anything.)
 - [ ] Then **both** devices → *Sync Now*, iPad first, Mac 30 s later, then iPad again.
 - [ ] Open `Spike` on both. Page 1 should show "I", page 2 should show "M". Record what you actually see.

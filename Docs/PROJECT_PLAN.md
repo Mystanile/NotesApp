@@ -1,16 +1,16 @@
-# MystNotes — Project Plan: Personal App to Shippable Product
+# Linework — Project Plan: Personal App to Shippable Product
 
-**Version:** 1.1 — revised after reading the actual repo at `~/Desktop/Mystnotes`
+**Version:** 1.1 — revised after reading the actual repo at `~/Desktop/Linework`
 **Date:** September 12, 2026
 **Owner:** Myst
 **Codebase at time of writing:** 8,179 lines of Swift across 42 files, 26 commits, HEAD `72a0eba` (Sept 11, 2026)
-**Objective:** Convert MystNotes from a personal iPad/Mac note app into a free, publicly shippable product with a credible path to cross-platform.
+**Objective:** Convert Linework from a personal iPad/Mac note app into a free, publicly shippable product with a credible path to cross-platform.
 
 ---
 
 ## 0. The one-paragraph version
 
-MystNotes is much further along than a phase list suggests. The drawing layer is genuinely competitive: a custom GoodNotes-style toolbar driving PencilKit directly, five ink types, a fill tool GoodNotes doesn't have, image crop/rotate/resize, working handwriting search, export, onboarding, a tutorial notebook, and a folder-based sync engine that sidesteps the paid-developer-account problem entirely. What stands between it and other people's coursework is narrower than expected and sharper: **the sync engine can silently destroy a page, PDFs are rasterized on import, and there is not a single test in the repo.** This plan fixes those three things first, then spends the remaining effort on the thing nobody else has: notes as a connected graph you can draw on, with time travel built in.
+Linework is much further along than a phase list suggests. The drawing layer is genuinely competitive: a custom GoodNotes-style toolbar driving PencilKit directly, five ink types, a fill tool GoodNotes doesn't have, image crop/rotate/resize, working handwriting search, export, onboarding, a tutorial notebook, and a folder-based sync engine that sidesteps the paid-developer-account problem entirely. What stands between it and other people's coursework is narrower than expected and sharper: **the sync engine can silently destroy a page, PDFs are rasterized on import, and there is not a single test in the repo.** This plan fixes those three things first, then spends the remaining effort on the thing nobody else has: notes as a connected graph you can draw on, with time travel built in.
 
 ---
 
@@ -70,7 +70,7 @@ The failure, concretely:
 
 And then it gets stranger. Page IDs are stable, so page 3's ink file is still `<page3-uuid>.drawing` on disk, and the iPad's copy is *newer* than the folder's. `copyFiles()` only overwrites when the source is newer, so the iPad keeps its own newer ink file. You end up with metadata from one device and ink from the other. Depending on which side pushes next, the result is either a silent loss or a silently mixed notebook.
 
-**Root cause:** `PageDTO` has no `modifiedAt`. `Page` in `MystNotesModels.swift` has no `modifiedAt` either. Merge granularity can't be finer than the notebook because there's nothing to compare per page.
+**Root cause:** `PageDTO` has no `modifiedAt`. `Page` in `Models.swift` has no `modifiedAt` either. Merge granularity can't be finer than the notebook because there's nothing to compare per page.
 
 **Fix:** add `Page.modifiedAt`, merge per page, and stop rebuilding the whole tree. This is a small change with a very large payoff and it is the single highest-priority item in this plan.
 
@@ -142,7 +142,7 @@ Because it's been rewritten twice on hypothesis, the third attempt starts with i
 
 ---
 
-## 2. Strategy: what MystNotes is actually for
+## 2. Strategy: what Linework is actually for
 
 A feature checklist against GoodNotes is a losing game. They have a team and a decade. Reach the trust floor, then win on a dimension they structurally can't copy quickly.
 
@@ -168,7 +168,7 @@ GoodNotes Study Sets and Notability Learn both require you to *make* cards. Nobo
 
 ### 2.5 What this adds up to
 
-> MystNotes is the notebook that remembers how you got here. Everything you write is connected, replayable, and searchable by meaning, without you filing anything.
+> Linework is the notebook that remembers how you got here. Everything you write is connected, replayable, and searchable by meaning, without you filing anything.
 
 ---
 
@@ -176,7 +176,7 @@ GoodNotes Study Sets and Notability Learn both require you to *make* cards. Nobo
 
 ### 3.1 What sync is today
 
-There is no paid Apple Developer Program membership, so no iCloud entitlement, so no CloudKit — Apple doesn't let free/personal teams register the capability at all. `SyncFolder` works around this properly: the user points `.fileImporter` at any folder, the app keeps a security-scoped bookmark, and whatever service backs that folder (iCloud Drive, in practice) moves it between devices. The entitlements file carries only self-declarable sandbox keys, with the CloudKit version parked in `Mystnotes.entitlements.paid-account-backup`.
+There is no paid Apple Developer Program membership, so no iCloud entitlement, so no CloudKit — Apple doesn't let free/personal teams register the capability at all. `SyncFolder` works around this properly: the user points `.fileImporter` at any folder, the app keeps a security-scoped bookmark, and whatever service backs that folder (iCloud Drive, in practice) moves it between devices. The entitlements file carries only self-declarable sandbox keys, with the CloudKit version parked in `Linework.entitlements.paid-account-backup`.
 
 **Keep this. Make it the permanent architecture.** Not because CloudKit is unavailable, but because it's better for this app:
 
@@ -210,7 +210,7 @@ Don't jump straight to a full package format. Get there in two steps, each indep
 **Step 1 — split and harden the existing snapshot (this is most of M0):**
 
 ```
-<sync folder>/Mystnotes/
+<sync folder>/Linework/
   index.json                      small: notebook ids, titles, folder tree, modifiedAt
   index-history/<ts>.json         last N snapshots of the index
   notebooks/<notebook-uuid>.json  one file per notebook

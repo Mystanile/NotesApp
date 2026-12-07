@@ -15,7 +15,7 @@ The app currently syncs through `SyncEngine`, which writes one `library.json` ho
 **Step 1 (M0) fixes those without adopting this spec.** It splits the snapshot per notebook, adds `Page.modifiedAt` for per-page merge, content-addresses payloads, and moves tombstones into the folder:
 
 ```
-<sync folder>/Mystnotes/
+<sync folder>/Linework/
   index.json                      notebook ids, titles, folder tree, modifiedAt
   index-history/<ts>.json         last N snapshots
   notebooks/<notebook-uuid>.json  one file per notebook
@@ -323,7 +323,7 @@ On launch, any surviving `journal/` entry means the last write didn't complete: 
 
 The folder is the source of truth. SwiftData is a **local cache** that must be reconstructible from the folder alone. If it is ever wrong or corrupt, delete the store and re-index. There must be a tested rebuild path.
 
-The existing models in `MystNotesModels.swift` — `Folder`, `Notebook`, `Page`, `TypedTextBlock`, `Sticker`, `ImportedDocument`, `Link` — are already the right shape: every property optional or defaulted, no unique constraints, cascade deletes wired. Keep that discipline; it costs nothing and preserves the option of adding CloudKit later.
+The existing models in `Models.swift` — `Folder`, `Notebook`, `Page`, `TypedTextBlock`, `Sticker`, `ImportedDocument`, `Link` — are already the right shape: every property optional or defaulted, no unique constraints, cascade deletes wired. Keep that discipline; it costs nothing and preserves the option of adding CloudKit later.
 
 **One field is missing and it is the highest-priority change in M0:**
 

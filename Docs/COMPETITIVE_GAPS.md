@@ -1,6 +1,6 @@
 # Competitive gaps: GoodNotes 6 and OneNote vs Linework
 
-Written Nov 2, 2026. Linework is the new name for MystNotes.
+Written Nov 2, 2026. Linework is the new name for Linework.
 
 This lists every concrete reason a user would say GoodNotes 6 or OneNote for iPad is better than this app today. Each gap was checked against the code with grep before it went in. Features we already have are not listed. That includes presets, favourites, bookmarks, outline, scribble to erase, two and three finger tap undo and redo, lasso resize and rotate, convert to text, shape snapping, fill, stickers, note lock, scanning, trash restore, Markdown export, smart folders, page links and the Page Map.
 
@@ -162,7 +162,7 @@ On AI: `CLAUDE.md` used to lock "no network AI calls in v1", and §5 ruled out A
 
 Ranked by value for the effort. Each is small, needs no backend and fits SwiftUI and PencilKit. Each was confirmed missing in the code.
 
-1. **Finger drawing setting (S).** `PKCanvasViewDrawingPolicy.mystNotes` is hard coded to `.pencilOnly` on iPad. Add a Settings toggle for `.anyInput`. Anyone without a Pencil can then write at all.
+1. **Finger drawing setting (S).** `PKCanvasViewDrawingPolicy.Linework` is hard coded to `.pencilOnly` on iPad. Add a Settings toggle for `.anyInput`. Anyone without a Pencil can then write at all.
 2. **Ruler (S).** Set `PKCanvasView.isRulerActive` from a toolbar button. PencilKit draws and snaps to it already. Both competitors have one.
 3. **Laser pointer in Present (S).** A finger or Pencil trail drawn in an overlay that fades after a second. Nothing is saved, so no format or sync work.
 4. **Duplicate page and go to page (S).** Duplicate copies the `.strokes` record under new page and stroke ids through `DrawingStore`. Add a "3 of 20" indicator that opens a page-number field.

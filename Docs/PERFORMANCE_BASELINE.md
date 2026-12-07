@@ -1,6 +1,6 @@
 # Performance baseline
 
-**M0 task 20.** Numbers recorded so a regression is a test failure, not a feeling. `MystNotesTests/PerformanceTests.swift` prints each as `BASELINE …` and fails past a threshold set at roughly 3–5× the observed value — enough to catch a real regression, loose enough to ignore simulator noise. Update this file and the thresholds together.
+**M0 task 20.** Numbers recorded so a regression is a test failure, not a feeling. `LineworkTests/PerformanceTests.swift` prints each as `BASELINE …` and fails past a threshold set at roughly 3–5× the observed value — enough to catch a real regression, loose enough to ignore simulator noise. Update this file and the thresholds together.
 
 **Recorded:** Sept 12, 2026 · iPad Air 11-inch (M4) simulator, iOS 26.5 · MacBook host · Debug build · commit after `f9e5a5e`. Bitmap section added Sept 18, 2026.
 
@@ -50,7 +50,7 @@ The test PDF is text and rules; a scanned lecture deck will be heavier per page.
 
 ## On-demand bitmaps — page artwork and strip thumbnails (Sept 18, 2026)
 
-Not timed against a threshold yet; these are the structural fixes and what they removed. `MystNotesTests/PageArtworkTests.swift` pins the behaviour, not the numbers.
+Not timed against a threshold yet; these are the structural fixes and what they removed. `LineworkTests/PageArtworkTests.swift` pins the behaviour, not the numbers.
 
 | Was | Now |
 |---|---|

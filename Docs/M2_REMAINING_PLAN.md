@@ -16,7 +16,7 @@
 - It has one helper file that all link writes go through.
 
 What was checked in the code for this verdict:
-- `removeUnfinishedLinks` (MystNotesDetailView+PageElements.swift:182) deletes any self-link with `kind != "mention" && destinationID == nil`. A node is exactly that, so the filter must change and the format must go to 5 before any node is written.
+- `removeUnfinishedLinks` (NotebookDetailView+PageElements.swift:182) deletes any self-link with `kind != "mention" && destinationID == nil`. A node is exactly that, so the filter must change and the format must go to 5 before any node is written.
 - A mention's `destinationID` holds its source text block (:24), so B is right that the field is already overloaded.
 - `Page.type` exists ("paged" | "whiteboard").
 - Thumbnails pass `links: []` on purpose (PageThumbnailView.swift:223-225).
@@ -37,7 +37,7 @@ What the other two get wrong:
 
 ### Data model (no new @Model; one new field)
 
-- **`Link.title: String?`** is the only new field, in `MystNotesModels.swift` and as `LinkDTO.title: String? = nil`. It holds a node's name or a mention's inserted label.
+- **`Link.title: String?`** is the only new field, in `Models.swift` and as `LinkDTO.title: String? = nil`. It holds a node's name or a mention's inserted label.
 - **Region node.** `Link(source P, destination P)`
   - `kind = "node"`, `destinationKind = "region"`
   - `strokeIDs` = UUID strings of the lassoed strokes
@@ -52,7 +52,7 @@ What the other two get wrong:
   - It has no `strokeIDs` of its own. The node is the only owner of the stroke list; transclusions only read it.
 - **Tags** are never stored as links. The graph derives `#tag` nodes from `Page.tags`.
 - **One filter rule.** Only `kind == nil` draws a plain anchor; this changes PageElements.swift:139 and PageElementsOverlayView.swift:43. `kind == "transclusion"` draws ink. Mention and node draw nothing on the page itself (a node gets a badge in task 7). `removeUnfinishedLinks` becomes `kind == nil && destinationKind == nil && destinationID == nil && source == dest`.
-- **`MystNotes/Links.swift`** (new) is the only place that changes a Link. Every helper calls `markModified` on each source page it changes, because `contentSignature` hashes only page `modifiedAt`. Helpers:
+- **`Linework/Links.swift`** (new) is the only place that changes a Link. Every helper calls `markModified` on each source page it changes, because `contentSignature` hashes only page `modifiedAt`. Helpers:
   - `setDestination(_:toPage:)` and `setDestination(_:toNode:)`
   - `removeAll(touching:)`, moved out of `PageDeletion.delete`
   - `makeNode`, `setTitle`
@@ -135,11 +135,11 @@ What the other two get wrong:
 
 **Run order and parallelism.**
 - Tasks 1 → 9 run in order. Task 10 (layout) can run in parallel with tasks 3–6, because it touches only `NotebookGraphView`/`NotebookGraphLayout`.
-- Tasks 7, 8, 13 and 14 all touch `MystNotesDetailView+PageElements.swift` and the overlay, so never run them in parallel.
+- Tasks 7, 8, 13 and 14 all touch `NotebookDetailView+PageElements.swift` and the overlay, so never run them in parallel.
 - Prove fail-first runs with `xcodebuild clean test`.
 
 **1. Link writes go through `Links.swift`. Fixes: a picked destination never syncs, and notebook or folder delete drops incoming links without syncing it**
-- **Files:** `MystNotes/Links.swift` (new), `PageDeletion.swift`, `LibraryView.swift`, `MystNotesDetailView.swift`, `MystNotesTests/SyncTestHarness.swift`, `SyncTests.swift`
+- **Files:** `Linework/Links.swift` (new), `PageDeletion.swift`, `LibraryView.swift`, `NotebookDetailView.swift`, `LineworkTests/SyncTestHarness.swift`, `SyncTests.swift`
 - **Detail:**
   - Root cause: a link change syncs only through its source page's `modifiedAt`.
   - Add `Links.setDestination(_:toPage:in:now:)`: set the field, `markModified` on the source page, save. It replaces the body of the picker callback at :445-447.
@@ -152,7 +152,7 @@ What the other two get wrong:
 - **iPad:** none (tests only).
 
 **2. SPIKE: what erasers, Rotate Page, fittingWithinPage and synthesized strokes do to stroke identity (no app change)**
-- **Files:** `MystNotesTests/StrokeIdentitySpikeTests.swift` (new), `Docs/BACKLOG.md`, `PLAN.md`
+- **Files:** `LineworkTests/StrokeIdentitySpikeTests.swift` (new), `Docs/BACKLOG.md`, `PLAN.md`
 - **Detail:**
   - Simulator: does `transformed(using:)` (PageRotation.swift:79, +Persistence:99) bake the transform into the points or set `transform`?
   - Simulator: what `randomSeed` and `creationDate` do `ShapeRecognizer`, `FillTool` and `reidentified` produce, and do they collide?
@@ -190,7 +190,7 @@ What the other two get wrong:
 - **iPad:** none.
 
 **5. Format 5: `Link.title`, kind filters, docs comments**
-- **Files:** `MystNotesModels.swift`, `SyncModels.swift`, `SyncEngine.swift`, `Links.swift`, `PageElements.swift`, `PageElementsOverlayView.swift`, `MystNotesDetailView+PageElements.swift`, `SyncTests.swift`, `SyncTestHarness.swift`
+- **Files:** `Models.swift`, `SyncModels.swift`, `SyncEngine.swift`, `Links.swift`, `PageElements.swift`, `PageElementsOverlayView.swift`, `NotebookDetailView+PageElements.swift`, `SyncTests.swift`, `SyncTestHarness.swift`
 - **Detail:**
   - Add the field and map it in `buildSnapshot` (~1222) and `addChildren` (~1471).
   - `librarySnapshotFormatVersion = 5` with the dated reason.
@@ -207,7 +207,7 @@ What the other two get wrong:
 - **iPad:** none. The real iPad, at format 2, will refuse the folder until it gets this build.
 
 **6. Mention integrity, and [[ across notebooks**
-- **Files:** `PageMentions.swift`, `MystNotesDetailView+PageElements.swift`, `PageElementsOverlayView.swift`, `PageMentionsTests.swift`
+- **Files:** `PageMentions.swift`, `NotebookDetailView+PageElements.swift`, `PageElementsOverlayView.swift`, `PageMentionsTests.swift`
 - **Detail:**
   - `addMention` stores the inserted label in `title`.
   - `PageMentions.labels(in:) -> Set<String>`.
@@ -220,7 +220,7 @@ What the other two get wrong:
 - **iPad:** typing [[ with the on-screen keyboard and with Scribble.
 
 **7. Make Node**
-- **Files:** `InkSelectionOverlay.swift`, `MystNotesDetailView.swift`, `MystNotesDetailView+PageElements.swift`, `Links.swift`, `PageElementsOverlayView.swift`, `LibraryExport.swift`, `MystNotesTests/NodeTests.swift` (new), `LibraryExportTests.swift`
+- **Files:** `InkSelectionOverlay.swift`, `NotebookDetailView.swift`, `NotebookDetailView+PageElements.swift`, `Links.swift`, `PageElementsOverlayView.swift`, `LibraryExport.swift`, `LineworkTests/NodeTests.swift` (new), `LibraryExportTests.swift`
 - **Detail:**
   - `onMakeNode: (() -> Void)? = nil` in full and compact, passed at the paged call site (~799) only.
   - The flow from the Design section, using `flushInkAndReadIDs`. On nil, show `exportMessage` and stop.
@@ -237,7 +237,7 @@ What the other two get wrong:
 - **iPad:** lasso with the Pencil → Make Node → OCR name → rename.
 
 **8. Anchors follow their ink; Link This To records ids and can target a node**
-- **Files:** `MystNotesDetailView+Persistence.swift`, `MystNotesDetailView+PageElements.swift`, `Links.swift`, `LinkDestinationPickerView.swift`, `MystNotesDetailView.swift`, `NodeTests.swift`
+- **Files:** `NotebookDetailView+Persistence.swift`, `NotebookDetailView+PageElements.swift`, `Links.swift`, `LinkDestinationPickerView.swift`, `NotebookDetailView.swift`, `NodeTests.swift`
 - **Detail:**
   - `linkSelection` uses `flushInkAndReadIDs`.
   - Anchor-follow as in the Design section, with `markModified` after the write.
@@ -252,7 +252,7 @@ What the other two get wrong:
 - **iPad:** lasso-move linked ink with the Pencil, and check the anchor follows after an autosave.
 
 **9. Ink transclusion (render + UI + export)**
-- **Files:** `PageElements.swift`, `PageElementsOverlayView.swift`, `BitmapStore.swift`, `PageThumbnailView.swift`, `LibraryCells.swift`, `LinkDestinationPickerView.swift`, `DrawingToolbarView.swift`, `MystNotesDetailView.swift`, `MystNotesDetailView+PageElements.swift`, `Links.swift`, `LibraryExport.swift`, `PageElementsExportTests.swift`, `SyncTests.swift`, `SimProbeElementsTests.swift`
+- **Files:** `PageElements.swift`, `PageElementsOverlayView.swift`, `BitmapStore.swift`, `PageThumbnailView.swift`, `LibraryCells.swift`, `LinkDestinationPickerView.swift`, `DrawingToolbarView.swift`, `NotebookDetailView.swift`, `NotebookDetailView+PageElements.swift`, `Links.swift`, `LibraryExport.swift`, `PageElementsExportTests.swift`, `SyncTests.swift`, `SimProbeElementsTests.swift`
 - **Detail:** everything under "Transclusion rendering" in the Design section, plus:
   - Insert ▸ Node…
   - `Links.addTransclusion`, which marks the host
@@ -285,7 +285,7 @@ What the other two get wrong:
 - **iPad:** two-finger pinch and pan versus dragging a card.
 
 **11. Page Map: kinds, node chips, greying, tag nodes, filters**
-- **Files:** `NotebookGraphView.swift`, `MystNotes/GraphFilter.swift` (new), `MystNotesDetailView.swift`, `NotebookGraphTests.swift`
+- **Files:** `NotebookGraphView.swift`, `Linework/GraphFilter.swift` (new), `NotebookDetailView.swift`, `NotebookGraphTests.swift`
 - **Detail:**
   - `edges()` returns `(from, to, kind)`. A link to a node targets the node chip.
   - Greying is computed in a `.task` keyed on the owners' `modifiedAt`, through a detached `regionInk` call.
@@ -300,7 +300,7 @@ What the other two get wrong:
 - **iPad:** none beyond task 10.
 
 **12. Library map**
-- **Files:** `MystNotes/LibraryGraphView.swift` (new), `LibraryView.swift`, `NotebookGraphView.swift`, `MystNotesDetailView.swift`, `NotebookGraphTests.swift`
+- **Files:** `Linework/LibraryGraphView.swift` (new), `LibraryView.swift`, `NotebookGraphView.swift`, `NotebookDetailView.swift`, `NotebookGraphTests.swift`
 - **Detail:**
   - Notebooks as nodes, with edges weighted by the number of cross-notebook links.
   - It reuses the task 10 layout (not saved; `ponytail: persist if asked`) and the task 11 filter.
@@ -334,7 +334,7 @@ What the other two get wrong:
 - **Check:** grep that "format version 1" and "format 2" are gone.
 
 **16. Device check (`.agenttest` only)**
-- **Files:** `MystNotesTests/SimProbeM2Tests.swift`, `PLAN.md`
+- **Files:** `LineworkTests/SimProbeM2Tests.swift`, `PLAN.md`
 - **Detail:**
   - Use `MYST_ID_SUFFIX=.agenttest` on the iPad and the Mac. The probe asserts its bundle id ends in `.agenttest`.
   - Sync only through a scratch folder, never the user's.

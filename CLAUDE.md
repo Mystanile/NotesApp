@@ -1,4 +1,4 @@
-# CLAUDE.md — MystNotes
+# CLAUDE.md — Linework
 
 Standing context for Claude Code. Read this before touching anything.
 
@@ -6,7 +6,7 @@ Standing context for Claude Code. Read this before touching anything.
 
 ## What this is
 
-MystNotes is a handwriting-first note app for iPad and Mac (Mac Catalyst), built in SwiftUI + PencilKit, with SwiftData for metadata and files on disk for payloads. It started as a personal GoodNotes/Notability alternative and is being converted into a free, publicly shipped product.
+Linework is a handwriting-first note app for iPad and Mac (Mac Catalyst), built in SwiftUI + PencilKit, with SwiftData for metadata and files on disk for payloads. It started as a personal GoodNotes/Notability alternative and is being converted into a free, publicly shipped product.
 
 Long-term thesis: notes are a **connected graph you can draw on**, with **stroke-level time travel** and **recall built in**. Not a filing cabinet.
 
@@ -38,25 +38,25 @@ Two notes on the interim mapping. First, **you mostly don't need one**: when the
 
 ## Repo layout
 
-Currently flat — all Swift files sit in `MystNotes/`. Don't reorganize as a side effect of other work; if it's worth doing, do it as its own commit.
+Currently flat — all Swift files sit in `Linework/`. Don't reorganize as a side effect of other work; if it's worth doing, do it as its own commit.
 
 **Canvas and drawing:** `PencilCanvasView`, `CanvasGestures` (host view, scribble-erase, shortcuts, paste/drop, `CanvasPasteboard`), `DrawingToolbarView`, `FillTool` (190), `ShapeRecognizer` (+ `ShapeLineStyle`), `ShapeHoldRecognizer` (hold-to-snap + `ShapeSnapController` + `ShapePreviewView`), `WhiteboardCanvasView`, `PageViewportLayer`, `PageGeometry` (100)
 
-**Pages and content:** `MystNotesDetailView` (1,156, plus 7 `MystNotesDetailView+*.swift` files split out Oct 10, 2026), `PageElementsOverlayView` (237), `PageBackgroundView` (+ `PageTemplate`, the one ruling renderer), `PageThumbnailView` (+ `PageThumbnailRenderer`), `PageRenderer`, `ImportedArtwork`, `ImportedPageBackgroundView` (+ `ArtworkRenderer`), `ImportedFileType` (header sniffing), `BitmapStore` (+ `PageBitmaps`), `ImageCropOverlay`, `ImageAdjustOverlay`, `ImageAdjustToolbar`, `StickerPickerView`, `LinkDestinationPickerView`
+**Pages and content:** `NotebookDetailView` (1,156, plus 7 `NotebookDetailView+*.swift` files split out Oct 10, 2026), `PageElementsOverlayView` (237), `PageBackgroundView` (+ `PageTemplate`, the one ruling renderer), `PageThumbnailView` (+ `PageThumbnailRenderer`), `PageRenderer`, `ImportedArtwork`, `ImportedPageBackgroundView` (+ `ArtworkRenderer`), `ImportedFileType` (header sniffing), `BitmapStore` (+ `PageBitmaps`), `ImageCropOverlay`, `ImageAdjustOverlay`, `ImageAdjustToolbar`, `StickerPickerView`, `LinkDestinationPickerView`
 
 **Library:** `LibraryView` (516), `LibraryCells`, `FolderPickerView`, `TutorialNotebookFactory` (303)
 
-**Data:** `MystNotesModels`, `FileStore`, `DrawingStore`, `StrokeCodec` (neutral ink format + `StrokeIDMap`), `TrashRetention` (the 30-day sweep — the only `removeItem` on a payload), `AppSettings`
+**Data:** `Models`, `FileStore`, `DrawingStore`, `StrokeCodec` (neutral ink format + `StrokeIDMap`), `TrashRetention` (the 30-day sweep — the only `removeItem` on a payload), `AppSettings`
 
 **Sync:** `SyncEngine`, `SyncEnvironment`, `SyncFolder`, `SyncModels`, `SyncDebouncer`, `SyncFolderWatcher`, `SyncDiagnostics` (debug) — folder layout is documented at the top of `SyncModels.swift`
 
 **Search:** `HandwritingRecognizer` (133), `SearchIndex`, `SearchResultsView` (132)
 
-**App shell:** `MystnotesApp`, `ContentView`, `MystnotesWindowView`, `SettingsView`, `OnboardingView`, `LoginView`, `ShareSheet`, `Color+Hex`, `Diagnostics` (crash reports, `AppLog`, the main-thread watchdog — hangs past 3 s with a stack, stalls past 400 ms with the last checkpoint — and Export Diagnostics)
+**App shell:** `LineworkApp`, `ContentView`, `LineworkWindowView`, `SettingsView`, `OnboardingView`, `LoginView`, `ShareSheet`, `Color+Hex`, `Diagnostics` (crash reports, `AppLog`, the main-thread watchdog — hangs past 3 s with a stack, stalls past 400 ms with the last checkpoint — and Export Diagnostics)
 
-**Tests:** `MystNotesTests/` — `SyncTestHarness` + `SyncTests` (two-library sync harness), `DurabilityTests` (+ `Fixtures/` schema fixture), `ShapeRecognizerTests`, `PageArtworkTests`, `TrashRetentionTests`, plus the codec, fidelity, watcher, debouncer, diagnostics and performance suites. Seams the tests drive: `SyncEnvironment` (sync), `DrawingStore` (ink file I/O), `BitmapStore` (injected renderer). Run on the iPad simulator.
+**Tests:** `LineworkTests/` — `SyncTestHarness` + `SyncTests` (two-library sync harness), `DurabilityTests` (+ `Fixtures/` schema fixture), `ShapeRecognizerTests`, `PageArtworkTests`, `TrashRetentionTests`, plus the codec, fidelity, watcher, debouncer, diagnostics and performance suites. Seams the tests drive: `SyncEnvironment` (sync), `DrawingStore` (ink file I/O), `BitmapStore` (injected renderer). Run on the iPad simulator.
 
-### Data model (`MystNotesModels.swift`)
+### Data model (`Models.swift`)
 
 `Folder` → `Notebook` → `Page` → (`TypedTextBlock`, `Sticker`, `ImportedDocument`), plus `Link` (`sourcePageID`, `destinationPageID`, anchor rect, and since M2 the optional `kind`, `destinationKind`, `destinationID`, `strokeIDs`). All relationships cascade-delete; all properties optional or defaulted.
 
@@ -73,7 +73,7 @@ Currently flat — all Swift files sit in `MystNotes/`. Don't reorganize as a si
 - Native SwiftUI/UIKit + PencilKit. **Not** custom Core Graphics ink.
 - Custom toolbar driving `PKCanvasView.tool` directly, not `PKToolPicker`. Pencil input keeps PencilKit's low-latency path; only tool selection is custom.
 - **Folder-based sync is the permanent architecture**, not a stopgap for the missing CloudKit entitlement. See `PROJECT_PLAN.md` §3.1 for why it's actually better here.
-- Entitlements carry only self-declarable sandbox keys so free-account signing works. CloudKit/Sign-in-with-Apple/push stay parked in `Mystnotes.entitlements.paid-account-backup`.
+- Entitlements carry only self-declarable sandbox keys so free-account signing works. CloudKit/Sign-in-with-Apple/push stay parked in `Linework.entitlements.paid-account-backup`.
 - Document files live on disk; SwiftData holds metadata and references.
 - Mac Catalyst as the second target, full editing, not view-only.
 - ~~AI features stay behind a stub. No network AI calls in v1.~~ **Changed by the user Nov 2, 2026:** an AI study helper may call Featherless (text) and ElevenLabs (voice), opt-in and off by default, with the user's own API keys in the Keychain. Nothing leaves the device unless the user asks for that specific action. No key ships in the app.
@@ -116,7 +116,7 @@ Currently flat — all Swift files sit in `MystNotes/`. Don't reorganize as a si
 ## Environment
 
 - Development: MacBook, Xcode. Testing: physical iPad plus Mac Catalyst.
-- Repo: `~/Desktop/Mystnotes`. Xcode project: `MystNotes`. GitHub: `Mystanile`.
+- Repo: `~/Desktop/Linework`. Xcode project: `Linework`. GitHub: `Mystanile`.
 - **Free Apple Developer account.** No CloudKit, no push, no Sign in with Apple, and builds expire after 7 days. Needed before M6 and before M0's week-long soak test.
 
 ### Known gotchas — already paid for, don't rediscover
@@ -149,7 +149,7 @@ Currently flat — all Swift files sit in `MystNotes/`. Don't reorganize as a si
 - **This project builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. Every type not marked `nonisolated` is main-actor, and `Task.detached { someMainActorType.work() }` does NOT run in the background — the closure is inferred main-actor and hops to the main thread.** The whole sync engine ran on the main thread this way (iPad crash log: watchdog kill inside `NSFileCoordinator` under `SyncRunner.run`, thread 0). Every sync, persistence, codec and diagnostics type is now `nonisolated`; when adding one, mark it, and if it must run in the background write a test that observes the thread. `@MainActor` on `SyncEngine`, the watcher and the debouncer is deliberate.
 - **Anything hashed or compared across devices must be computed from what the file says, never from in-memory values.** `Date()` has microseconds, the snapshot has milliseconds; hashing raw `timeIntervalSince1970` made every notebook "not match its index entry" after one round trip and left both real devices pending forever. `SnapshotDates.stamp` is the encoded string for that reason. The harness clock ticks in whole seconds, which is why tests never saw it — the sub-millisecond regression test exists now.
 - `UIDevice.current.name` is "iPad" on Mac Catalyst too (the real name is behind an entitlement). Sync's device name is platform + install id.
-- A canvas nobody drew on must never be saved: it may be blank only because its ink hasn't arrived. `MystNotesDetailView` saves only when `canvasIsDirty`, and only to `canvasPageID` — the page the canvas was loaded for, which a pull can shift out from under `currentPageIndex`.
+- A canvas nobody drew on must never be saved: it may be blank only because its ink hasn't arrived. `NotebookDetailView` saves only when `canvasIsDirty`, and only to `canvasPageID` — the page the canvas was loaded for, which a pull can shift out from under `currentPageIndex`.
 - `PKDrawing`'s `==` compares an internal drawing identity, not content: `PKDrawing() == PKDrawing()` is **false**. Compare strokes structurally (`assertStrokesEqual` in the tests). `PKDrawing(data:)` preserves the identity, which is why a data round trip *looks* equal.
 - `PKStrokePoint` quantizes `azimuth`, `altitude` and `threshold` on construction (16-bit grid; 0.2 → 0.19998474). Rebuilding a point from read-back values drifts by one quantum, once; marker and crayon texture can see it (≤0.07% of pixels), the other inks can't. Measured in `InkFidelityTests`; don't chase it, it isn't the codec.
 - **`PKLassoTool` never says what it selected.** There is no `selectedStrokes`; anything that needs the selection (resize, rotate, a menu of ours) needs our own lasso, which is `InkSelectionController`. A scale in `PKStroke.transform` scales the ink width too — measured in `InkSelectionTests`, so don't bake resizes into control points.

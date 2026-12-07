@@ -5,7 +5,7 @@ TOOL=$(jq -r '.tool_name' <<<"$IN")
 if [[ "$TOOL" == "Edit" || "$TOOL" == "Write" ]]; then
   FILE=$(jq -r '.tool_input.file_path' <<<"$IN")
   NEW=$(jq -r '.tool_input.new_string // .tool_input.content // ""' <<<"$IN")
-  if [[ "$FILE" == *.swift && "$FILE" != *TrashRetention.swift && "$FILE" != */MystNotesTests/* ]] && grep -q "removeItem" <<<"$NEW"; then
+  if [[ "$FILE" == *.swift && "$FILE" != *TrashRetention.swift && "$FILE" != */LineworkTests/* ]] && grep -q "removeItem" <<<"$NEW"; then
     echo "Blocked: invariant 3. Use DrawingStore.moveToTrash, not removeItem, on a payload. If this is not a payload, ask the user." >&2; exit 2
   fi
 elif [[ "$TOOL" == "Bash" ]]; then
