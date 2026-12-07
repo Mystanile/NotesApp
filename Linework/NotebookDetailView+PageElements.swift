@@ -107,27 +107,6 @@ extension NotebookDetailView {
         if removed > 0 { scheduleAutosave() }
     }
 
-    /// The other notebooks' pages that a link from or to this notebook
-    /// reaches, for the Page Map's ghost cards. Built from the notebooks the
-    /// view already holds, and only when the map opens.
-    func foreignPagesForPageMap() -> [UUID: GraphForeignPage] {
-        let own = Set((notebook.pages ?? []).map(\.id))
-        var wanted = Set<UUID>()
-        for link in allLinks {
-            if own.contains(link.sourcePageID), !own.contains(link.destinationPageID) { wanted.insert(link.destinationPageID) }
-            if own.contains(link.destinationPageID), !own.contains(link.sourcePageID) { wanted.insert(link.sourcePageID) }
-        }
-        guard !wanted.isEmpty else { return [:] }
-        var out: [UUID: GraphForeignPage] = [:]
-        for other in allNotebooks where other.id != notebook.id {
-            for page in other.pages ?? [] where wanted.contains(page.id) {
-                out[page.id] = GraphForeignPage(title: page.title ?? "", notebookTitle: other.title,
-                                                pageNumber: page.index + 1)
-            }
-        }
-        return out
-    }
-
     func mentionLinks(of blockID: UUID, on page: Page) -> [Link] {
         let key = blockID.uuidString
         return ((try? modelContext.fetch(FetchDescriptor<Link>())) ?? []).filter {
@@ -208,37 +187,6 @@ extension NotebookDetailView {
         }
     }
 
-    // MARK: - Nodes
-
-    /// A node being named: the alert is up.
-    struct NodeDraft: Equatable {
-        var pageID: UUID
-        var strokeIDs: [String]
-        var anchor: CGRect
-        /// What a blank field falls back to.
-        var suggestion: String
-    }
-
-    /// Everything needed to put a node back (undo of a delete, redo of a make).
-    struct NodeSnapshot {
-        var id: UUID
-        var strokeIDs: [String]
-        var title: String
-        var anchor: CGRect
-
-        init(id: UUID = UUID(), strokeIDs: [String], title: String, anchor: CGRect) {
-            self.id = id
-            self.strokeIDs = strokeIDs
-            self.title = title
-            self.anchor = anchor
-        }
-
-        init(of link: Link) {
-            self.init(id: link.id, strokeIDs: link.strokeIDs ?? [], title: link.title ?? "",
-                      anchor: CGRect(x: link.anchorX, y: link.anchorY, width: link.anchorWidth, height: link.anchorHeight))
-        }
-    }
-
     /// Writes the canvas if it has unsaved ink, then returns the stable ids
     /// of `strokes` - or nil if any has none yet. A stroke only has an id
     /// once a record holding it has been written, so a node made seconds
@@ -274,87 +222,7 @@ extension NotebookDetailView {
         return ids.isEmpty ? nil : ids
     }
 
-    /// Lasso → Make Node: reads the stroke ids (saving first) while the
-    /// handwriting is read for a suggested name, then asks for the name.
-    func beginMakeNode(on page: Page) {
-        guard page.type != "whiteboard", let selection = inkSelection.selectedStrokes else { return }
-        let canvas = canvasView
-        let strokes = selection.strokes
-        let bounds = selection.bounds
-        let ocr = Task { await HandwritingRecognizer.text(in: PKDrawing(strokes: strokes), separator: "\n") }
-        Task {
-            let ids = await flushInkAndReadIDs(strokes, on: page)
-            let recognized = await ocr.value
-            guard canvasView === canvas else { return }
-            guard let ids else {
-                exportMessage = "Couldn't make a node from this ink yet. Try again in a moment."
-                return
-            }
-            let suggestion = Links.nodeTitle(recognized: recognized, pageNumber: page.index + 1)
-            nodeTitleText = suggestion
-            nodeDraft = NodeDraft(pageID: page.id, strokeIDs: ids, anchor: bounds, suggestion: suggestion)
-        }
-    }
-
-    /// The alert's Make button. Cancel just drops the draft.
-    func commitNodeDraft() {
-        guard let draft = nodeDraft else { return }
-        nodeDraft = nil
-        guard let page = sortedPages.first(where: { $0.id == draft.pageID }) else { return }
-        let typed = nodeTitleText.trimmingCharacters(in: .whitespacesAndNewlines)
-        setNode(NodeSnapshot(strokeIDs: draft.strokeIDs, title: typed.isEmpty ? draft.suggestion : typed,
-                             anchor: draft.anchor),
-                present: true, on: page)
-        inkSelection.clear()
-    }
-
-    /// Adds or removes one node and registers the opposite on the page's
-    /// undo stack, like `setTextBlock`.
-    func setNode(_ snapshot: NodeSnapshot, present: Bool, on page: Page) {
-        Self.applyNode(snapshot, present: present, on: page, in: modelContext)
-        let canvas = canvasView
-        canvas.undoManager?.registerUndo(withTarget: canvas) { _ in
-            setNode(snapshot, present: !present, on: page)
-        }
-        refreshUndoRedoState()
-    }
-
-    /// The model half of `setNode`: puts the node back under its own id, or
-    /// takes it away. Marks the page and saves either way.
-    static func applyNode(_ snapshot: NodeSnapshot, present: Bool, on page: Page, in context: ModelContext) {
-        if present {
-            Links.makeNode(on: page, strokeIDs: snapshot.strokeIDs, title: snapshot.title,
-                           anchor: snapshot.anchor, in: context, id: snapshot.id)
-        } else {
-            let id = snapshot.id
-            let found = (try? context.fetch(FetchDescriptor<Link>(predicate: #Predicate { $0.id == id }))) ?? []
-            found.forEach(context.delete)
-            page.markModified()
-        }
-        do { try context.save() } catch { AppLog.note("save", "node: \(error)") }
-    }
-
-    func deleteNode(_ link: Link, on page: Page) {
-        setNode(NodeSnapshot(of: link), present: false, on: page)
-    }
-
-    func beginRenameNode(_ link: Link) {
-        renameNodeText = link.title ?? ""
-        nodeToRename = link
-    }
-
-    func commitRenameNode() {
-        guard let link = nodeToRename else { return }
-        nodeToRename = nil
-        guard link.modelContext != nil else { return }
-        Links.setTitle(link, renameNodeText, in: modelContext)
-    }
-
-    /// Every node on this notebook's pages, from the cache `refreshNodeCache`
-    /// keeps (the Page Map's chips, greying). Not recomputed per body.
-    var notebookNodes: [Link] { nodeCache }
-
-    /// The cache's input: changes when a node is made or removed, or the
+    /// The cache's input: changes when a tape is made or removed, or the
     /// notebook's pages change. O(links) of trivial work, no fetch.
     struct NodeSetKey: Equatable {
         var linkCount: Int
@@ -364,13 +232,12 @@ extension NotebookDetailView {
 
     var nodeSetKey: NodeSetKey {
         var fingerprint = 0
-        for link in allLinks where Links.isNode(link) || Links.isTape(link) { fingerprint ^= link.id.hashValue }
+        for link in allLinks where Links.isTape(link) { fingerprint ^= link.id.hashValue }
         return NodeSetKey(linkCount: allLinks.count, nodeFingerprint: fingerprint, pageCount: notebook.pages?.count ?? 0)
     }
 
     func refreshNodeCache() {
         let pageIDs = Set((notebook.pages ?? []).map(\.id))
-        nodeCache = allLinks.filter { Links.isNode($0) && pageIDs.contains($0.sourcePageID) }
         tapeCache = allLinks.filter { Links.isTape($0) && pageIDs.contains($0.sourcePageID) }
     }
 
@@ -385,8 +252,8 @@ extension NotebookDetailView {
     }
 
     var goneNodesKey: GoneNodesKey {
-        // Nodes and tape are probed the same way: do the strokes still resolve?
-        let probed = nodeCache + tapeCache
+        // Tape is probed: do its strokes still resolve?
+        let probed = tapeCache
         let nodePageIDs = Set(probed.map(\.sourcePageID))
         let skipped = canvasIsDirty ? canvasPageID : nil
         let pages = (notebook.pages ?? []).filter { nodePageIDs.contains($0.id) && $0.id != skipped }
@@ -402,7 +269,7 @@ extension NotebookDetailView {
     func refreshGoneNodes() async {
         try? await Task.sleep(for: .seconds(2))
         if Task.isCancelled { return }
-        let byPage = Dictionary(grouping: NodeInk.probes(of: nodeCache + tapeCache), by: \.pageID)
+        let byPage = Dictionary(grouping: NodeInk.probes(of: tapeCache), by: \.pageID)
         var cache = goneCache.filter { byPage[$0.key] != nil }
         let drawingOn = canvasIsDirty ? canvasPageID : nil
         for (pageID, probes) in byPage where pageID != drawingOn {
@@ -415,74 +282,6 @@ extension NotebookDetailView {
         if cache != goneCache { goneCache = cache }
         let gone = cache.values.reduce(into: Set<UUID>()) { $0.formUnion($1.gone) }
         if gone != goneNodeIDs { goneNodeIDs = gone }
-    }
-
-    // MARK: - Transclusion (Insert > Node...)
-
-    /// Insert > Node...: shows `node`'s ink on `page`, centred on what is on
-    /// screen. One undo step takes it away again.
-    func addTransclusion(of node: Link, onto page: Page) {
-        guard page.type != "whiteboard" else { return }
-        let center = viewport.pagePoint(from: CGPoint(x: canvasView.bounds.midX, y: canvasView.bounds.midY))
-        let frame = Links.transclusionFrame(for: node, centeredAt: center, pageSize: PageGeometry.contentSize(for: page))
-        let link = Links.addTransclusion(of: node, onto: page, frame: frame, in: modelContext)
-        registerTransclusionUndo(Self.transclusionSnapshot(of: link), restore: false)
-    }
-
-    /// The overlay's Remove: takes the transclusion off the page; undo puts
-    /// the same link back under its old id.
-    func removeTransclusion(_ link: Link, on page: Page) {
-        let snapshot = Links.removeTransclusion(link, in: modelContext)
-        registerTransclusionUndo(snapshot, restore: true)
-    }
-
-    static func transclusionSnapshot(of link: Link) -> Links.TransclusionSnapshot {
-        Links.TransclusionSnapshot(
-            id: link.id, hostPageID: link.sourcePageID,
-            nodeID: UUID(uuidString: link.destinationID ?? "") ?? UUID(),
-            frame: CGRect(x: link.anchorX, y: link.anchorY, width: link.anchorWidth, height: link.anchorHeight))
-    }
-
-    /// Registers the inverse of a change that has just been made: `restore`
-    /// true means the next undo puts the transclusion back, false that it
-    /// takes it off. Each step registers its own inverse, so redo works.
-    private func registerTransclusionUndo(_ snapshot: Links.TransclusionSnapshot, restore: Bool) {
-        let canvas = canvasView
-        canvas.undoManager?.registerUndo(withTarget: canvas) { _ in
-            if restore {
-                if Links.restoreTransclusion(snapshot, in: modelContext) != nil {
-                    registerTransclusionUndo(snapshot, restore: false)
-                }
-            } else {
-                let id = snapshot.id
-                let found = (try? modelContext.fetch(FetchDescriptor<Link>(predicate: #Predicate { $0.id == id }))) ?? []
-                for link in found { Links.removeTransclusion(link, in: modelContext) }
-                registerTransclusionUndo(snapshot, restore: true)
-            }
-            refreshUndoRedoState()
-        }
-        refreshUndoRedoState()
-    }
-
-    /// The transclusions to draw in each page's strip thumbnail, resolved
-    /// once for the whole strip from the links and notebooks the screen
-    /// already holds. Only pages that host one appear in the result.
-    static func thumbnailTransclusions(hosts: [Page], links: [Link],
-                                       notebooks: [Notebook]) -> [UUID: [PageElements.Transclusion]] {
-        let hostIDs = Set(hosts.map(\.id))
-        let hosted = links.filter { Links.isTransclusion($0) && hostIDs.contains($0.sourcePageID) }
-        guard !hosted.isEmpty else { return [:] }
-        let ownerIDs = Set(hosted.map(\.destinationPageID))
-        var owners: [UUID: Page] = [:]
-        for notebook in notebooks {
-            for page in notebook.pages ?? [] where ownerIDs.contains(page.id) { owners[page.id] = page }
-        }
-        let nodes = links.filter(Links.isNode)
-        var out: [UUID: [PageElements.Transclusion]] = [:]
-        for (hostID, own) in Dictionary(grouping: hosted, by: \.sourcePageID) {
-            out[hostID] = PageElements.resolveTransclusions(hostedOn: hostID, links: own + nodes, owners: owners)
-        }
-        return out
     }
 
     // MARK: - Tape and review
@@ -558,81 +357,11 @@ extension NotebookDetailView {
         }
     }
 
-    // MARK: Connections panel data
+    // MARK: Backlinks
 
     /// Pages that link to `pageID`, each once, never the page itself.
     static func incomingSourceIDs(to pageID: UUID, links: [Link]) -> [UUID] {
         Array(Set(links.lazy.filter { $0.destinationPageID == pageID && $0.sourcePageID != pageID }.map(\.sourcePageID)))
-    }
-
-    /// Pages `pageID` links out to, each once, never the page itself.
-    static func outgoingDestinationIDs(from pageID: UUID, links: [Link]) -> [UUID] {
-        Array(Set(links.lazy.filter { $0.sourcePageID == pageID && $0.destinationPageID != pageID }.map(\.destinationPageID)))
-    }
-
-    /// What the connections snapshot is recomputed on: the open page, the
-    /// links that touch it, whether the card is open, and what is hiding.
-    struct ConnectionsKey: Equatable {
-        var pageID: UUID?
-        var linkPrint: Int
-        var expanded: Bool
-        var hiding: UUID?
-        var presenting: Bool
-    }
-
-    var connectionsKey: ConnectionsKey {
-        guard let id = currentPage?.id else {
-            return ConnectionsKey(pageID: nil, linkPrint: 0, expanded: connectionsExpanded,
-                                  hiding: pendingDeletion?.pageID, presenting: isPresenting)
-        }
-        var hasher = Hasher()
-        for link in allLinks where link.sourcePageID == id || link.destinationPageID == id {
-            hasher.combine(link.id)
-            hasher.combine(link.sourcePageID)
-            hasher.combine(link.destinationPageID)
-            hasher.combine(link.kind)
-            hasher.combine(link.title)
-            hasher.combine(link.anchorX)
-            hasher.combine(link.anchorY)
-        }
-        return ConnectionsKey(pageID: id, linkPrint: hasher.finalize(), expanded: connectionsExpanded,
-                              hiding: pendingDeletion?.pageID, presenting: isPresenting)
-    }
-
-    /// Recomputes the card's data. Collapsed, that is a count and nothing
-    /// fetched; expanded, the page fetches the lists need.
-    func refreshConnections() {
-        guard !isPresenting, let page = currentPage else {
-            if connections != .init() { connections = .init() }
-            return
-        }
-        let hiding = pendingDeletion?.pageID
-        let nodeLinks = nodes(on: page)
-        let nodeEntries = nodeLinks.map { ConnectionsPanel.NodeEntry(id: $0.id, title: $0.title ?? "Node", isGone: false) }
-        var next = ConnectionsPanel.Snapshot()
-        if connectionsExpanded {
-            let entry: (Page) -> ConnectionsPanel.Entry = {
-                .init(id: $0.id, label: LinkedFromStrip.label(for: $0, currentNotebookID: notebook.id))
-            }
-            next.linkedFrom = LinkedFromStrip.sources(linkingTo: page.id, links: allLinks,
-                                                      pages: pagesLinking(to: page.id).filter { $0.id != hiding }).map(entry)
-            next.linksTo = pagesLinked(from: page.id).filter { $0.id != hiding }
-                .sorted { ($0.notebook?.title ?? "", $0.index) < ($1.notebook?.title ?? "", $1.index) }
-                .map(entry)
-            next.nodes = nodeEntries
-            next.count = next.linkedFrom.count + next.linksTo.count + nodeEntries.count
-        } else {
-            next.count = Self.incomingSourceIDs(to: page.id, links: allLinks).filter { $0 != hiding }.count
-                + Self.outgoingDestinationIDs(from: page.id, links: allLinks).filter { $0 != hiding }.count
-                + nodeEntries.count
-        }
-        if next != connections { connections = next }
-    }
-
-    /// The node links on `page`, in reading order.
-    func nodes(on page: Page) -> [Link] {
-        allLinks.filter { $0.sourcePageID == page.id && Links.isNode($0) }
-            .sorted { ($0.anchorY, $0.anchorX) < ($1.anchorY, $1.anchorX) }
     }
 
     /// The box around a selection's corners (page coordinates, the same

@@ -88,7 +88,6 @@ enum LibraryExport {
     /// between notebooks so the app stays responsive.
     static func makeArchive(of notebooks: [Notebook], documents: [ImportedDocument],
                             in directory: URL,
-                            handwritingProfile: URL = HandwritingProfileStore.fileURL,
                             localFiles: URL = FileStore.baseDirectory()) async throws -> (folder: URL, zip: URL) {
         let stamp = ISO8601DateFormatter().string(from: Date()).prefix(10)
         let root = directory.appendingPathComponent("Linework Library \(stamp)", isDirectory: true)
@@ -124,8 +123,6 @@ enum LibraryExport {
             copyRecordings(of: notebook, from: localFiles, to: folder.appendingPathComponent(name, isDirectory: true))
             await Task.yield()
         }
-
-        addHandwritingProfile(from: handwritingProfile, to: root)
 
         let zip = directory.appendingPathComponent("\(root.lastPathComponent).zip")
         try? fm.removeItem(at: zip)
@@ -166,27 +163,6 @@ enum LibraryExport {
             }
         }
         return copied
-    }
-
-    /// Copies the taught handwriting (`Handwriting/profile.json`) into an
-    /// export or backup folder, if there is one (invariant 9). A missing
-    /// profile is not an error; a failed copy is logged, not fatal.
-    nonisolated static func addHandwritingProfile(from source: URL, to root: URL) {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: source.path) else { return }
-        let folder = root.appendingPathComponent("Handwriting", isDirectory: true)
-        var target = folder.appendingPathComponent("profile.json")
-        var copy = 1
-        while fm.fileExists(atPath: target.path) {
-            target = folder.appendingPathComponent("profile-\(copy).json")
-            copy += 1
-        }
-        do {
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            try fm.copyItem(at: source, to: target)
-        } catch {
-            AppLog.note("export", "handwriting profile not copied: \(error)")
-        }
     }
 
     /// A coordinated read with `.forUploading` hands back a zipped copy of

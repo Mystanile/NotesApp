@@ -3,8 +3,7 @@ import SwiftData
 import PencilKit
 @testable import Linework
 
-/// Go to Page maths, the page indicator text, Duplicate Page and the laser
-/// trail (Nov 2, 2026).
+/// Go to Page maths, the page indicator text, Duplicate Page (Nov 2, 2026).
 final class PageNavigationExtrasTests: XCTestCase {
 
     private static let schema = Schema([
@@ -26,21 +25,6 @@ final class PageNavigationExtrasTests: XCTestCase {
     func testIndicatorText() {
         XCTAssertEqual(PageNavigation.indicatorText(index: 2, count: 20), "3 / 20")
         XCTAssertEqual(PageNavigation.indicatorText(index: 0, count: 1), "1 / 1")
-    }
-
-    func testLaserTrail_fadesAndDropsOldPoints() {
-        XCTAssertEqual(LaserTrail.opacity(age: 0), 1, accuracy: 0.0001)
-        XCTAssertEqual(LaserTrail.opacity(age: LaserTrail.lifetime / 2), 0.5, accuracy: 0.0001)
-        XCTAssertEqual(LaserTrail.opacity(age: 5), 0)
-        var trail = LaserTrail()
-        trail.add(.zero, at: 0)
-        trail.add(CGPoint(x: 5, y: 5), at: 0.1)
-        trail.endStroke()
-        trail.add(CGPoint(x: 9, y: 9), at: 2)
-        XCTAssertEqual(trail.points.count, 1)
-        XCTAssertTrue(trail.points[0].startsStroke)
-        trail.removeAll()
-        XCTAssertTrue(trail.points.isEmpty)
     }
 
     @MainActor

@@ -27,18 +27,8 @@ struct PageElementsOverlayView: View {
     var onRequestLinkDestinationChange: (Link) -> Void
     /// Undoable delete of a text box; without it the box deletes itself.
     var onDeleteTextBlock: ((TypedTextBlock) -> Void)? = nil
-    /// Nodes on this page whose ink is gone: their badge is grey.
+    /// Tape on this page whose ink is gone is not drawn.
     var goneNodeIDs: Set<UUID> = []
-    var onRenameNode: (Link) -> Void = { _ in }
-    var onShowPageMap: () -> Void = {}
-    /// Undoable delete; the detail view owns the undo stack.
-    var onDeleteNode: (Link) -> Void = { _ in }
-    /// Tap a transcluded node's ink -> Open Source: jump to the owner's page.
-    var onOpenTransclusionSource: (UUID) -> Void = { _ in }
-    /// Remove a transclusion. Pass one to make it undoable (take the
-    /// snapshot from `Links.removeTransclusion`); without it the overlay
-    /// removes it and does not offer undo.
-    var onRemoveTransclusion: ((Link) -> Void)? = nil
     /// Tape on this page is not drawn at all while this is set (More >
     /// Hide All Tape). A per-viewer, per-session choice.
     var hideAllTape = false
@@ -52,14 +42,6 @@ struct PageElementsOverlayView: View {
 
     private var links: [Link] {
         allLinks.filter { $0.sourcePageID == page.id }
-    }
-
-    private func removeTransclusion(_ link: Link) {
-        if let onRemoveTransclusion {
-            onRemoveTransclusion(link)
-        } else {
-            Links.removeTransclusion(link, in: modelContext)
-        }
     }
 
     private func removeTape(_ link: Link) {
@@ -78,16 +60,6 @@ struct PageElementsOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Transcluded ink sits under the page's own elements.
-            #if canImport(UIKit)
-            ForEach(links.filter(Links.isTransclusion), id: \.id) { link in
-                TransclusionElementView(
-                    link: link, scale: scale, onOpenSource: onOpenTransclusionSource,
-                    onRemove: removeTransclusion
-                )
-            }
-            #endif
-
             ForEach(page.textBlocks ?? [], id: \.id) { block in
                 TextBlockView(block: block, page: page, scale: scale, onMention: onMention, onTextCommit: onTextCommit, onSave: onSave,
                               onDelete: onDeleteTextBlock)
@@ -114,11 +86,6 @@ struct PageElementsOverlayView: View {
                         if peeledTapeIDs.contains(tape.id) { peeledTapeIDs.remove(tape.id) } else { peeledTapeIDs.insert(tape.id) }
                     },
                     onRemove: removeTape)
-            }
-
-            ForEach(links.filter(Links.isNode), id: \.id) { node in
-                NodeBadgeView(node: node, isGone: goneNodeIDs.contains(node.id),
-                              onRename: onRenameNode, onShowPageMap: onShowPageMap, onDelete: onDeleteNode)
             }
         }
     }
@@ -657,45 +624,6 @@ private struct LinkAnchorView: View {
             }
     }
 }
-
-// MARK: - Node badge
-
-/// A node's amber pill at the top-left of its region. Tap for Rename, Show
-/// in Page Map and Delete Node; grey when the ink it names is gone. Drawn
-/// in page space like every other element, so it scales with the page.
-private struct NodeBadgeView: View {
-    let node: Link
-    let isGone: Bool
-    var onRename: (Link) -> Void
-    var onShowPageMap: () -> Void
-    var onDelete: (Link) -> Void
-
-    var body: some View {
-        Menu {
-            Button { onRename(node) } label: { Label("Rename", systemImage: "pencil") }
-            Button { onShowPageMap() } label: { Label("Show in Page Map", systemImage: "point.3.connected.trianglepath.dotted") }
-            Button(role: .destructive) { onDelete(node) } label: { Label("Delete Node", systemImage: "trash") }
-        } label: {
-            HStack(spacing: Space.xs) {
-                Image(systemName: isGone ? "scribble.variable" : "scribble").imageScale(.small)
-                Text(node.title ?? "Node").lineLimit(1)
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(isGone ? Color.secondary : Color.black.opacity(0.82))
-            .padding(.horizontal, Space.s)
-            .padding(.vertical, Space.xs)
-            .background(Capsule().fill(isGone ? Color.secondary.opacity(0.18) : Palette.node))
-            .overlay(Capsule().strokeBorder(isGone ? Color.secondary.opacity(0.4) : Color.black.opacity(0.12),
-                                            style: StrokeStyle(lineWidth: 1, dash: isGone ? [3, 3] : [])))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .offset(x: node.anchorX, y: node.anchorY)
-        .accessibilityLabel("Node \(node.title ?? "")")
-    }
-}
-
 
 // MARK: - Tape
 

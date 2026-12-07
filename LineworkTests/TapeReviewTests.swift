@@ -239,7 +239,6 @@ final class TapeReviewTests: XCTestCase {
         let elements = PageElements(page: page)
 
         XCTAssertEqual(elements.links.count, 1, "the plain anchor only")
-        XCTAssertTrue(elements.transclusions.isEmpty)
         let withTape = PageThumbnailView(page: page).thumbnailRequest
         for link in try context.fetch(FetchDescriptor<Link>()) where Links.isTape(link) { context.delete(link) }
         XCTAssertEqual(PageThumbnailView(page: page).thumbnailRequest.elements, withTape.elements,
@@ -255,43 +254,5 @@ final class TapeReviewTests: XCTestCase {
         var inside = item
         inside.anchor = CGRect(x: 200, y: 300, width: 100, height: 50)
         XCTAssertEqual(ReviewRegion.rect(for: inside), CGRect(x: 160, y: 260, width: 180, height: 130))
-    }
-
-    // MARK: The strip's thumbnails
-
-    func testStripTransclusions_areBuiltOnceFromTheParent_forHostPagesOnly() throws {
-        let context = try makeContext()
-        let (source, sourcePages) = notebook("Source", pages: 1, in: context)
-        let (hostBook, hostPages) = notebook("Host", pages: 3, in: context)
-        let node = Links.makeNode(on: sourcePages[0], strokeIDs: ["B", "A"], title: "Chain rule", anchor: anchor,
-                                  in: context, now: t0)
-        let frame = CGRect(x: 40, y: 50, width: 200, height: 100)
-        Links.addTransclusion(of: node, onto: hostPages[1], frame: frame, in: context, now: t0)
-        Links.makeTape(on: hostPages[2], strokeIDs: ["Z"], anchor: anchor, in: context, now: t0)
-        let links = try context.fetch(FetchDescriptor<Link>())
-
-        let byPage = NotebookDetailView.thumbnailTransclusions(hosts: hostPages, links: links, notebooks: [source, hostBook])
-
-        XCTAssertEqual(Set(byPage.keys), [hostPages[1].id], "only a page that hosts one; a tape is not one")
-        let resolved = try XCTUnwrap(byPage[hostPages[1].id])
-        XCTAssertEqual(resolved.count, 1)
-        XCTAssertEqual(resolved[0].frame, frame)
-        XCTAssertEqual(resolved[0].ownerPageID, sourcePages[0].id)
-        XCTAssertEqual(resolved[0].strokeIDs, ["A", "B"])
-        XCTAssertEqual(resolved[0].title, "Chain rule")
-        XCTAssertEqual(resolved[0].ownerStamp, PageElements.ownerStamp(of: sourcePages[0]))
-
-        // And it reaches the cell's request: editing the owner changes the key.
-        let before = PageThumbnailView(page: hostPages[1], transclusions: resolved).thumbnailRequest
-        XCTAssertNotEqual(before, PageThumbnailView(page: hostPages[1]).thumbnailRequest)
-        sourcePages[0].markModified(at: t0.addingTimeInterval(900))
-        let rebuilt = NotebookDetailView.thumbnailTransclusions(hosts: hostPages, links: links, notebooks: [source, hostBook])
-        XCTAssertNotEqual(before, PageThumbnailView(page: hostPages[1], transclusions: rebuilt[hostPages[1].id] ?? []).thumbnailRequest)
-    }
-
-    func testStripTransclusions_nothingHosted_isEmpty() throws {
-        let context = try makeContext()
-        let (book, pages) = notebook("Plain", pages: 2, in: context)
-        XCTAssertTrue(NotebookDetailView.thumbnailTransclusions(hosts: pages, links: [], notebooks: [book]).isEmpty)
     }
 }

@@ -111,18 +111,6 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    AISettingsView()
-                } label: {
-                    Label("AI Study Helper", systemImage: "sparkles")
-                }
-            } header: {
-                Text("AI Study Helper")
-            } footer: {
-                Text("Optional and off by default. Nothing is sent unless you ask.")
-            }
-
-            Section {
                 if syncFolderName.isEmpty {
                     Button("Choose Sync Folder…") { showingFolderPicker = true }
                 } else {

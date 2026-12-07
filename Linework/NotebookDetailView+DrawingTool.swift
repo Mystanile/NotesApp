@@ -73,9 +73,9 @@ extension NotebookDetailView {
 
     // MARK: - Zoom Window
 
-    /// Paged pages only, and never while presenting.
+    /// Paged pages only.
     var zoomWindowVisible: Bool {
-        zoomWindow.isOn && !isPresenting && currentPage.map { $0.type != "whiteboard" } == true
+        zoomWindow.isOn && currentPage.map { $0.type != "whiteboard" } == true
     }
 
     func toggleZoomWindow() {
@@ -167,26 +167,7 @@ extension NotebookDetailView {
             canPasteImage: pasteboardHasImage,
             onNewPagesFromFiles: { importTarget = .newPages; presentFileImporter(for: [.pdf, .image]) },
             onNewPagesFromPhotos: { importTarget = .newPages; showingImagePicker = true },
-            onNewPagesScan: scanNewPages,
-            onAddNode: { showingNodePicker = true }
+            onNewPagesScan: scanNewPages
         )
-    }
-
-    // MARK: - Presentation
-
-    /// Presentation mode is meant to be a clean, non-interactive view, but
-    /// the fill tool acts on a tap - left armed, a stray tap on the
-    /// presented page would fill a region. Stand it down on the way in.
-    func enterPresentationMode() {
-        shapePreview = nil
-        adjustingImageFrame = nil
-        adjustingLayerID = nil
-        croppingRect = nil
-#if targetEnvironment(macCatalyst) || canImport(UIKit)
-        if toolState.activeKind == .fill { toolState.activeKind = .pen }
-        updateCanvasInteractionEnabled()
-#endif
-        laserPointerOn = false
-        isPresenting = true
     }
 }

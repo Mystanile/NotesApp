@@ -64,54 +64,6 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(Recording.clock(-3), "0:00")
     }
 
-    // MARK: InkTimeline
-
-    func testOffset_isSecondsIntoTheRecording_andNilOutsideIt() {
-        let start = Date(timeIntervalSince1970: 1_000)
-        let rec = (start: start, duration: 60.0)
-        XCTAssertEqual(InkTimeline.offset(of: start.addingTimeInterval(12.5), in: rec), 12.5)
-        XCTAssertEqual(InkTimeline.offset(of: start, in: rec), 0)
-        XCTAssertEqual(InkTimeline.offset(of: start.addingTimeInterval(60), in: rec), 60)
-        XCTAssertNil(InkTimeline.offset(of: start.addingTimeInterval(-1), in: rec), "written before it began")
-        XCTAssertNil(InkTimeline.offset(of: start.addingTimeInterval(61), in: rec), "written after it ended")
-    }
-
-    func testStrokeIndices_writtenAfterThePlayhead_excludeStrokesFromBeforeTheRecording() {
-        let start = Date(timeIntervalSince1970: 1_000)
-        let dates = [-30, 0, 5, 10, 20].map { start.addingTimeInterval(Double($0)) }
-        let later = InkTimeline.strokeIndices(writtenAfter: 10, recordingStart: start, strokeDates: dates)
-        XCTAssertEqual(Array(later), [4], "only the stroke at +20 s is after the playhead at 10 s")
-        let all = InkTimeline.strokeIndices(writtenAfter: -1, recordingStart: start, strokeDates: dates)
-        XCTAssertEqual(Array(all), [1, 2, 3, 4], "the pre-recording stroke is always shown")
-        XCTAssertTrue(InkTimeline.strokeIndices(writtenAfter: 100, recordingStart: start, strokeDates: dates).isEmpty)
-    }
-
-    func testNearestStroke_picksTheSmallestContainingStroke_andIgnoresFarTaps() {
-        let t = Date(timeIntervalSince1970: 0)
-        let strokes: [(bounds: CGRect, date: Date)] = [
-            (CGRect(x: 0, y: 0, width: 200, height: 200), t),                       // a box round everything
-            (CGRect(x: 50, y: 50, width: 20, height: 20), t.addingTimeInterval(1)), // a word inside it
-            (CGRect(x: 300, y: 300, width: 10, height: 10), t.addingTimeInterval(2))
-        ]
-        XCTAssertEqual(InkTimeline.nearestStroke(at: CGPoint(x: 60, y: 60), strokes: strokes), 1)
-        XCTAssertEqual(InkTimeline.nearestStroke(at: CGPoint(x: 150, y: 150), strokes: strokes), 0)
-        XCTAssertEqual(InkTimeline.nearestStroke(at: CGPoint(x: 305, y: 305), strokes: strokes), 2)
-        XCTAssertEqual(InkTimeline.nearestStroke(at: CGPoint(x: 205, y: 205), strokes: strokes), 0, "inside the tolerance")
-        XCTAssertNil(InkTimeline.nearestStroke(at: CGPoint(x: 500, y: 500), strokes: strokes))
-        XCTAssertNil(InkTimeline.nearestStroke(at: .zero, strokes: []))
-    }
-
-    func testSeekOffset_isNilWhenTheTappedStrokeIsOutsideTheRecording() {
-        let start = Date(timeIntervalSince1970: 1_000)
-        let strokes: [(bounds: CGRect, date: Date)] = [
-            (CGRect(x: 0, y: 0, width: 10, height: 10), start.addingTimeInterval(-5)),
-            (CGRect(x: 100, y: 0, width: 10, height: 10), start.addingTimeInterval(7))
-        ]
-        let rec = (start: start, duration: 30.0)
-        XCTAssertNil(InkTimeline.seekOffset(at: CGPoint(x: 5, y: 5), strokes: strokes, recording: rec))
-        XCTAssertEqual(InkTimeline.seekOffset(at: CGPoint(x: 105, y: 5), strokes: strokes, recording: rec), 7)
-    }
-
     // MARK: Deleting
 
     @MainActor
@@ -224,7 +176,7 @@ final class RecordingTests: XCTestCase {
 
         let (folder, _) = try await LibraryExport.makeArchive(
             of: [notebook], documents: [], in: work,
-            handwritingProfile: work.appendingPathComponent("none.json"), localFiles: local)
+            localFiles: local)
 
         let name = LibraryExport.recordingFileName(recordings[0])
         let exported = folder.appendingPathComponent("N/Recordings/\(name)")

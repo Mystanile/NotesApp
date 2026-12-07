@@ -21,10 +21,6 @@ struct LibraryView: View {
     /// library, never one per cell.
     @Query(filter: #Predicate<Link> { $0.kind == "tape" }) private var tapeLinks: [Link]
 
-    /// Transclusions and the nodes they show (`resolveTransclusions` needs
-    /// both), for the cover previews. One query for the library.
-    @Query(filter: #Predicate<Link> { $0.kind == "transclusion" || $0.kind == "node" }) private var transclusionLinks: [Link]
-
     @State private var showingNewFolderAlert = false
     @State private var newFolderName = ""
     /// The New Smart Folder / Edit Search alert. `smartFolderToEdit` is nil
@@ -37,13 +33,6 @@ struct LibraryView: View {
     /// during the sheet's dismissal can be dropped.
     @State private var createdNotebook: Notebook?
     @State private var notebookToOpen: Notebook?
-    /// The Library Map (M2 task 12). A notebook picked on it opens once the
-    /// map's sheet is gone, as with `createdNotebook`.
-    @State private var showingMap = false
-    @State private var mapPick: Notebook?
-    /// Set when the Library Map's Open Page Map was used: the notebook
-    /// opens straight onto its Page Map.
-    @State private var openWithPageMap = false
 
     @State private var itemToRename: LibraryItem?
     @State private var renameText = ""
@@ -342,10 +331,9 @@ struct LibraryView: View {
                     section("Notebooks") {
                         let previewArtwork = ImportedDocument.stacksByPage(allImportedDocuments)
                         let dueCounts = notebookDueCounts(for: notebooks)
-                        let transclusions = previewTransclusions(for: notebooks)
                         itemLayout(gridSpacing: Space.xl) {
                             ForEach(notebooks, id: \.id) { notebook in
-                                notebookItem(notebook, previewArtwork: previewArtwork, transclusions: transclusions,
+                                notebookItem(notebook, previewArtwork: previewArtwork,
                                              dueCounts: dueCounts)
                             }
                         }
@@ -379,18 +367,6 @@ struct LibraryView: View {
             if newValue != LibrarySortKey.custom.rawValue { endArranging() }
         }
         .toolbar {
-            if parentFolder == nil {
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        showingMap = true
-                    } label: {
-                        Label("Map", systemImage: "point.3.filled.connected.trianglepath.dotted")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Shows how your notebooks link to each other")
-                }
-            }
             ToolbarItem(placement: .automatic) {
                 sortMenu
             }
@@ -476,31 +452,10 @@ struct LibraryView: View {
                 createNotebook(title: title, template: template, coverStyle: cover, customTemplate: custom)
             }
         }
-        .sheet(isPresented: $showingMap, onDismiss: {
-            notebookToOpen = mapPick
-            mapPick = nil
-        }) {
-            LibraryGraphView(notebooks: storedNotebooks,
-                             onOpenNotebook: { notebook in
-                                 openWithPageMap = false
-                                 mapPick = notebook
-                                 showingMap = false
-                             },
-                             onOpenPageMap: { notebook in
-                                 openWithPageMap = true
-                                 mapPick = notebook
-                                 showingMap = false
-                             })
-            .presentationSizing(.page)
-        }
         .navigationDestination(item: $notebookToOpen) { notebook in
             LockedNotebookGate(notebook: notebook) {
-                NotebookDetailView(notebook: notebook, initialShowsPageMap: openWithPageMap)
+                NotebookDetailView(notebook: notebook)
             }
-        }
-        .onChange(of: notebookToOpen) { _, opened in
-            // One-shot: only the open that came from the map's button.
-            if opened == nil { openWithPageMap = false }
         }
         .alert("Rename", isPresented: renameAlertBinding) {
             TextField("Name", text: $renameText)
@@ -597,13 +552,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func notebookItem(_ notebook: Notebook, previewArtwork: [UUID: [ImportedDocument]],
-                              transclusions: [UUID: [PageElements.Transclusion]],
                               dueCounts: [UUID: Int]) -> some View {
         if isSelecting {
             Button {
                 selection.toggleNotebook(notebook.id)
             } label: {
-                notebookCell(notebook, previewArtwork: previewArtwork, transclusions: transclusions,
+                notebookCell(notebook, previewArtwork: previewArtwork,
                              dueCount: dueCounts[notebook.id] ?? 0, showsGrip: false)
                     .selectionMark(selection.containsNotebook(notebook.id))
             }
@@ -611,7 +565,7 @@ struct LibraryView: View {
             .accessibilityAddTraits(selection.containsNotebook(notebook.id) ? .isSelected : [])
         } else {
             NavigationLink(value: notebook) {
-                notebookCell(notebook, previewArtwork: previewArtwork, transclusions: transclusions, dueCount: dueCounts[notebook.id] ?? 0, showsGrip: false)
+                notebookCell(notebook, previewArtwork: previewArtwork, dueCount: dueCounts[notebook.id] ?? 0, showsGrip: false)
             }
             .buttonStyle(LibraryCellButtonStyle())
             .contextMenu {
@@ -627,12 +581,11 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func notebookCell(_ notebook: Notebook, previewArtwork: [UUID: [ImportedDocument]],
-                              transclusions: [UUID: [PageElements.Transclusion]],
                               dueCount: Int, showsGrip: Bool) -> some View {
         if isList {
             NotebookRowView(notebook: notebook, dueCount: dueCount, showsGrip: showsGrip)
         } else {
-            NotebookCellView(notebook: notebook, previewArtwork: previewArtwork, previewTransclusions: transclusions,
+            NotebookCellView(notebook: notebook, previewArtwork: previewArtwork,
                              dueCount: dueCount, showsGrip: showsGrip)
         }
     }
@@ -731,26 +684,6 @@ struct LibraryView: View {
         for notebook in notebookTargets { deleteNotebook(notebook) }
         for folder in folderTargets { deleteFolder(folder) }
         endSelecting()
-    }
-
-    /// Transclusions to draw on each notebook's cover preview page, resolved
-    /// once per body for the preview pages only.
-    private func previewTransclusions(for notebooks: [Notebook]) -> [UUID: [PageElements.Transclusion]] {
-        guard transclusionLinks.contains(where: { Links.isTransclusion($0) }) else { return [:] }
-        let hosts = Set(notebooks.compactMap { NotebookCoverView.previewPage(of: $0)?.id })
-        let hosted = transclusionLinks.filter { Links.isTransclusion($0) && hosts.contains($0.sourcePageID) }
-        guard !hosted.isEmpty else { return [:] }
-        let ownerIDs = Set(hosted.map(\.destinationPageID))
-        var owners: [UUID: Page] = [:]
-        for notebook in allNotebooks {
-            for page in notebook.pages ?? [] where ownerIDs.contains(page.id) { owners[page.id] = page }
-        }
-        var result: [UUID: [PageElements.Transclusion]] = [:]
-        for host in hosts {
-            let resolved = PageElements.resolveTransclusions(hostedOn: host, links: transclusionLinks, owners: owners)
-            if !resolved.isEmpty { result[host] = resolved }
-        }
-        return result
     }
 
     // MARK: Custom order

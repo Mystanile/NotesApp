@@ -29,19 +29,13 @@ struct OnboardingView: View {
             symbol: "point.3.connected.trianglepath.dotted",
             tint: Palette.node,
             title: "Connect your pages",
-            subtitle: "Link any page to any other. Page Map shows your notes as a graph you can draw on."
+            subtitle: "Link any page to any other, and see which pages link back."
         ),
         Slide(
             symbol: "magnifyingglass",
             tint: .accentColor,
             title: "Find anything",
             subtitle: "Search typed text, PDFs and even your handwriting, all in one place."
-        ),
-        Slide(
-            symbol: "sparkles",
-            tint: .accentColor,
-            title: "Study in your own hand",
-            subtitle: "An optional AI helper can quiz you from your own handwriting. It stays off until you turn it on."
         ),
         Slide(
             symbol: "lock.shield",

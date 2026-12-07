@@ -96,9 +96,6 @@ struct DrawingToolState: Equatable {
     /// (`ShapeHoldRecognizer`). Freehand ink is always solid - PencilKit
     /// has no dashed ink, and a dashed shape is many short strokes.
     var shapeLineStyle: ShapeLineStyle = .solid
-    /// PencilKit's on-canvas ruler. Session only: never persisted, so a
-    /// fresh launch starts without a ruler in the way.
-    var rulerActive: Bool = false
 
     var pkTool: PKTool {
         switch activeKind {
@@ -507,8 +504,6 @@ struct DrawingToolbarView: View {
     var onNewPagesFromFiles: (() -> Void)?
     var onNewPagesFromPhotos: (() -> Void)?
     var onNewPagesScan: (() -> Void)?
-    /// Insert > Node...: show a node's ink on this page. nil leaves the row out.
-    var onAddNode: (() -> Void)? = nil
 
     // Lets the whole bar be dragged out of the way instead of sitting fixed
     // over the canvas. Session-only (resets to the default top-center spot
@@ -565,8 +560,6 @@ struct DrawingToolbarView: View {
             toolButton(.eraser, systemImage: "eraser", label: "Eraser")
             if shows(.lasso) { toolButton(.lasso, systemImage: "lasso", label: "Lasso") }
             if shows(.fill) { toolButton(.fill, systemImage: "paintbrush.fill", label: "Fill", disabled: !isFillToolAvailable) }
-            // PencilKit's ruler is wired on paged pages only.
-            if isTextBoxAvailable { rulerButton }
 
             if hasInsertMenu {
                 Divider().frame(height: 24)
@@ -594,7 +587,6 @@ struct DrawingToolbarView: View {
                 if shows(.image) { Button { onAddImage() } label: { Label("Photo", systemImage: "photo") }.disabled(!isTextBoxAvailable) }
                 if shows(.sticker) { Button { onAddSticker() } label: { Label("Sticker", systemImage: "face.smiling") }.disabled(!isTextBoxAvailable) }
                 if shows(.link) { Button { onAddLink() } label: { Label("Link to a Page", systemImage: "link") }.disabled(!isTextBoxAvailable) }
-                if let onAddNode { Button { onAddNode() } label: { Label("Node…", systemImage: "scribble") }.disabled(!isTextBoxAvailable) }
                 // Not tied to the Photo item: the old Import menu always offered it.
                 if let onPasteImage {
                     Button { onPasteImage() } label: { Label("Paste Image", systemImage: "doc.on.clipboard") }
@@ -708,22 +700,6 @@ struct DrawingToolbarView: View {
     private func iconColor(tint: Color?, isActive: Bool) -> Color {
         if let tint, !tint.isNearWhite { return tint }
         return isActive ? Color.accentColor : Color.primary
-    }
-
-    @ViewBuilder
-    /// Toggles PencilKit's ruler. It is not a tool: it stays on while the
-    /// pen, highlighter or lasso changes. Hidden on whiteboards
-    /// (`isTextBoxAvailable` is false there), whose canvas doesn't apply it.
-    private var rulerButton: some View {
-        Button {
-            toolState.rulerActive.toggle()
-        } label: {
-            Image(systemName: "ruler")
-                .foregroundStyle(toolState.rulerActive ? Palette.ink : Color.primary)
-        }
-        .buttonStyle(ToolIconButtonStyle(isSelected: toolState.rulerActive))
-        .accessibilityLabel("Ruler")
-        .accessibilityAddTraits(toolState.rulerActive ? .isSelected : [])
     }
 
     private func iconButton(_ systemImage: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {

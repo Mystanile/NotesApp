@@ -15,7 +15,7 @@ final class SelectionMenuTests: XCTestCase {
 
     func testMenu_withASelection_offersTheStandardActionsThenTheCustomOnes() {
         XCTAssertEqual(SelectionMenu.items(hasSelection: true, pasteboardHasInk: true, isPaged: true),
-                       [.cut, .copy, .paste, .duplicate, .delete, .colour, .copyAsImage, .convertToText, .linkTo, .makeNode])
+                       [.cut, .copy, .paste, .duplicate, .delete, .colour, .copyAsImage, .convertToText, .linkTo])
     }
 
     func testMenu_leavesPasteOut_whenThePasteboardHasNoInk() {
@@ -24,10 +24,9 @@ final class SelectionMenuTests: XCTestCase {
         XCTAssertTrue(items.contains(.cut) && items.contains(.copy) && items.contains(.duplicate) && items.contains(.delete))
     }
 
-    func testMenu_onTheWhiteboard_hasNoLinkOrNode() {
+    func testMenu_onTheWhiteboard_hasNoLink() {
         let items = SelectionMenu.items(hasSelection: true, pasteboardHasInk: true, isPaged: false)
         XCTAssertFalse(items.contains(.linkTo))
-        XCTAssertFalse(items.contains(.makeNode))
         XCTAssertTrue(items.contains(.colour))
     }
 

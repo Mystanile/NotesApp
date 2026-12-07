@@ -117,7 +117,7 @@ struct InkSelectionHandles: View {
 /// of the state so a test can pin it; `SelectionMenu.menu` turns it into a
 /// `UIMenu`.
 nonisolated enum SelectionMenuItem: Equatable, Sendable {
-    case cut, copy, paste, duplicate, delete, colour, copyAsImage, convertToText, linkTo, makeNode, tape
+    case cut, copy, paste, duplicate, delete, colour, copyAsImage, convertToText, linkTo, tape
 
     var title: String {
         switch self {
@@ -130,7 +130,6 @@ nonisolated enum SelectionMenuItem: Equatable, Sendable {
         case .copyAsImage: return "Copy as Image"
         case .convertToText: return "Convert to Text"
         case .linkTo: return "Link This To\u{2026}"
-        case .makeNode: return "Make Node"
         case .tape: return "Tape"
         }
     }
@@ -146,7 +145,6 @@ nonisolated enum SelectionMenuItem: Equatable, Sendable {
         case .copyAsImage: return "photo"
         case .convertToText: return "character.textbox"
         case .linkTo: return "link"
-        case .makeNode: return "scribble"
         case .tape: return "rectangle.on.rectangle"
         }
     }
@@ -158,8 +156,8 @@ nonisolated enum SelectionMenu {
     ///   pasteboard holds ink.
     /// - `pasteboardHasInk`: Paste is left out rather than greyed, so the
     ///   menu stays short.
-    /// - `isPaged`: a paged page, which can hold links and nodes; the
-    ///   whiteboard has neither.
+    /// - `isPaged`: a paged page, which can hold links; the
+    ///   whiteboard cannot.
     /// - `hasTape`: the tape action is wired up.
     static func items(hasSelection: Bool, pasteboardHasInk: Bool, isPaged: Bool,
                       hasTape: Bool = false) -> [SelectionMenuItem] {
@@ -167,7 +165,7 @@ nonisolated enum SelectionMenu {
         var items: [SelectionMenuItem] = [.cut, .copy]
         if pasteboardHasInk { items.append(.paste) }
         items += [.duplicate, .delete, .colour, .copyAsImage, .convertToText]
-        if isPaged { items += [.linkTo, .makeNode] }
+        if isPaged { items += [.linkTo] }
         if hasTape { items.append(.tape) }
         return items
     }
@@ -183,8 +181,6 @@ struct SelectionMenuActions {
     var onConvertToText: (() -> Void)?
     /// Nil on the whiteboard (no link anchors yet).
     var onLinkTo: (() -> Void)?
-    /// Nil on the whiteboard (no nodes).
-    var onMakeNode: (() -> Void)?
     /// Left nil for now; another task adds Tape.
     var onTape: (() -> Void)?
 }
@@ -197,7 +193,7 @@ extension SelectionMenu {
         let actions = controller.menuActions
         let entries = Self.items(hasSelection: controller.hasSelection,
                                  pasteboardHasInk: InkSelectionController.pasteboardHasInk,
-                                 isPaged: actions.onMakeNode != nil || actions.onLinkTo != nil,
+                                 isPaged: actions.onLinkTo != nil,
                                  hasTape: actions.onTape != nil)
         var elements: [UIMenuElement] = []
         for item in entries {
@@ -223,8 +219,6 @@ extension SelectionMenu {
                 if let run = actions.onConvertToText { elements.append(UIAction(title: item.title, image: image) { _ in run() }) }
             case .linkTo:
                 if let run = actions.onLinkTo { elements.append(UIAction(title: item.title, image: image) { _ in run() }) }
-            case .makeNode:
-                if let run = actions.onMakeNode { elements.append(UIAction(title: item.title, image: image) { _ in run() }) }
             case .tape:
                 if let run = actions.onTape { elements.append(UIAction(title: item.title, image: image) { _ in run() }) }
             }

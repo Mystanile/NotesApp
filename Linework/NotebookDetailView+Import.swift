@@ -475,7 +475,6 @@ extension NotebookDetailView {
     /// app. Always lands on the page you're looking at - that's where you
     /// dropped it.
     func importDroppedOrPasted(_ data: Data, onto page: Page) {
-        guard !isPresenting else { return }
         Task { await importImage(data: data, target: .currentPage) }
     }
 

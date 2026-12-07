@@ -3,9 +3,8 @@ import PencilKit
 import SwiftData
 @testable import Linework
 
-/// M2 tasks 7, 8 (Link This To / picker Nodes) and 13: nodes resolve to
-/// the ink they were made around, undo takes them away, the picker lists
-/// only nodes, and the Markdown export names them.
+/// Node data that stays: nodes resolve to the ink they were made around
+/// (tape's erased-ink check uses `NodeInk`), and the Markdown export names them.
 @MainActor
 final class NodeTests: XCTestCase {
     /// One container for the class (CLAUDE.md gotcha on shared observers).
@@ -145,7 +144,6 @@ final class NodeTests: XCTestCase {
         let out = Link(sourcePageID: pages[0].id, destinationPageID: pages[2].id)
         let links = [selfLink, fromOne, fromOneAgain, node, out]
         XCTAssertEqual(NotebookDetailView.incomingSourceIDs(to: pages[0].id, links: links), [pages[1].id])
-        XCTAssertEqual(NotebookDetailView.outgoingDestinationIDs(from: pages[0].id, links: links), [pages[2].id])
     }
 
     func testMakeNode_withAnID_keepsItFromTheInsert() throws {
@@ -161,41 +159,6 @@ final class NodeTests: XCTestCase {
         XCTAssertTrue(NodeInk.goneIDs([probe]) { _, _ in false }.isEmpty)
     }
 
-    func testUndoOfMake_removesTheNode_andRedoPutsItBackUnderTheSameID() throws {
-        let context = try makeContext()
-        let page = try XCTUnwrap(notebook("Undo", pages: 1, in: context).pages?.first)
-        let snapshot = NotebookDetailView.NodeSnapshot(strokeIDs: [UUID().uuidString], title: "Idea",
-                                                       anchor: CGRect(x: 10, y: 20, width: 100, height: 40))
-        func nodes() throws -> [Link] {
-            try context.fetch(FetchDescriptor<Link>()).filter { $0.sourcePageID == page.id && Links.isNode($0) }
-        }
-
-        NotebookDetailView.applyNode(snapshot, present: true, on: page, in: context)
-        XCTAssertEqual(try nodes().map(\.id), [snapshot.id])
-        XCTAssertEqual(try nodes().first?.title, "Idea")
-
-        let before = page.modifiedAt
-        NotebookDetailView.applyNode(snapshot, present: false, on: page, in: context)   // the undo
-        XCTAssertTrue(try nodes().isEmpty)
-        XCTAssertNotNil(page.modifiedAt)
-        XCTAssertGreaterThanOrEqual(page.modifiedAt ?? .distantPast, before ?? .distantPast)
-
-        NotebookDetailView.applyNode(snapshot, present: true, on: page, in: context)    // the redo
-        XCTAssertEqual(try nodes().map(\.id), [snapshot.id])
-    }
-
-    func testSnapshotOfANode_keepsEverythingNeededToRestoreIt() throws {
-        let context = try makeContext()
-        let page = try XCTUnwrap(notebook("Snap", pages: 1, in: context).pages?.first)
-        let node = Links.makeNode(on: page, strokeIDs: ["A", "B"], title: "T",
-                                  anchor: CGRect(x: 1, y: 2, width: 30, height: 40), in: context)
-        let snapshot = NotebookDetailView.NodeSnapshot(of: node)
-        XCTAssertEqual(snapshot.id, node.id)
-        XCTAssertEqual(snapshot.strokeIDs, ["A", "B"])
-        XCTAssertEqual(snapshot.title, "T")
-        XCTAssertEqual(snapshot.anchor, CGRect(x: 1, y: 2, width: 30, height: 40))
-    }
-
     // MARK: Connections list
 
     func testSplit_capsAtFive_andKeepsTheRest() {
@@ -207,31 +170,6 @@ final class NodeTests: XCTestCase {
         }
         XCTAssertEqual(LinkedFromStrip.split([1, 2, 3], limit: 0).hidden, [1, 2, 3])
         XCTAssertEqual(LinkedFromStrip.split([1, 2, 3], limit: -2).shown, [])
-    }
-
-    // MARK: Picker
-
-    func testPickerNodes_listOnlyNodes_withWhereTheyLive() throws {
-        let context = try makeContext()
-        let book = notebook("Physics", pages: 2, in: context)
-        let pages = (book.pages ?? []).sorted { $0.index < $1.index }
-        let node = Links.makeNode(on: pages[1], strokeIDs: [UUID().uuidString], title: "Newton II",
-                                  anchor: .init(x: 0, y: 0, width: 10, height: 10), in: context)
-        let plain = Link(sourcePageID: pages[0].id, destinationPageID: pages[1].id)
-        let mention = Link(sourcePageID: pages[0].id, destinationPageID: pages[1].id)
-        mention.kind = "mention"
-        let transclusion = Link(sourcePageID: pages[0].id, destinationPageID: pages[1].id)
-        transclusion.kind = "transclusion"
-        let orphan = Links.makeNode(on: pages[0], strokeIDs: ["A"], title: "Nowhere",
-                                    anchor: .init(x: 0, y: 0, width: 10, height: 10), in: context)
-        orphan.sourcePageID = UUID()   // its page is not in the library
-
-        let choices = LinkDestinationPickerView.nodeChoices(links: [plain, mention, transclusion, node, orphan],
-                                                            notebooks: [book])
-        XCTAssertEqual(choices.map(\.id), [node.id])
-        XCTAssertEqual(choices.first?.title, "Newton II")
-        XCTAssertEqual(choices.first?.subtitle, "Physics · p. 2")
-        XCTAssertEqual(choices.first?.pageID, pages[1].id)
     }
 
     func testLinkToNode_pointsAtTheNodesPage_andRecordsTheNode() throws {

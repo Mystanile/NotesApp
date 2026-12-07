@@ -31,19 +31,11 @@ struct NotebookDetailView: View {
     /// match is once the page has opened; see `SearchHighlightLens`.
     let highlight: SearchHighlight?
 
-    /// When true, the Page Map sheet opens once after the notebook appears
-    /// (the Library Map opens a notebook this way).
-    let initialShowsPageMap: Bool
-
-    init(notebook: Notebook, initialPageID: UUID? = nil, highlight: SearchHighlight? = nil,
-         initialShowsPageMap: Bool = false) {
+    init(notebook: Notebook, initialPageID: UUID? = nil, highlight: SearchHighlight? = nil) {
         self.notebook = notebook
         self.initialPageID = initialPageID
         self.highlight = highlight
-        self.initialShowsPageMap = initialShowsPageMap
     }
-
-    @State private var didOpenInitialPageMap = false
 
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) var scenePhase
@@ -163,38 +155,19 @@ struct NotebookDetailView: View {
     /// file. Killed before then, the file just stays (invariant 1).
     @State var pendingTrash: Set<String> = []
     @State var showingStickerPicker = false
-    @State var showingPageMap = false
-    /// The Study panel (AI helper): an inspector in regular width, a sheet
-    /// in compact. The button is only there while the helper is switched on.
-    @State var showingStudyPanel = false
-    @AppStorage(AppSettings.Keys.aiEnabled) var aiEnabled = false
     /// VisionKit's document camera; the scan arrives as new pages.
     @State var showingScanner = false
     @State var linkNeedingDestination: Link?
-    /// Make Node: the draft the name alert is about, and its text field.
-    @State var nodeDraft: NodeDraft?
-    @State var nodeTitleText = ""
-    /// Rename Node (from a badge).
-    @State var nodeToRename: Link?
-    @State var renameNodeText = ""
-    /// Nodes on this notebook whose ink is gone (derived, never stored).
+    /// Tape on this notebook whose ink is gone (derived, never stored).
     @State var goneNodeIDs: Set<UUID> = []
-    /// Per node page: the record the verdict was reached on, and the verdict.
+    /// Per tape page: the record the verdict was reached on, and the verdict.
     @State var goneCache: [UUID: NodeInk.PageResult] = [:]
-    /// This notebook's nodes, recomputed on change only (`refreshNodeCache`).
-    @State var nodeCache: [Link] = []
-    /// This notebook's tape, kept the same way. Tape ids share `goneNodeIDs`
+    /// This notebook's tape, recomputed on change only (`refreshNodeCache`).
     /// (a tape over erased ink is hidden and skipped in review).
     @State var tapeCache: [Link] = []
     /// More > Hide All Tape. Per viewer, this session only.
     @State var hideAllTape = false
     @State var showingReview = false
-    /// Insert > Node...: the picker for a transclusion.
-    @State var showingNodePicker = false
-    /// The Connections card's data, recomputed on change only.
-    @State var connections = ConnectionsPanel.Snapshot()
-    /// A per-viewer convenience only.
-    @AppStorage("connectionsPanelExpanded") var connectionsExpanded = false
 
     /// Whether an import lands on the page you're looking at or creates new
     /// page(s) after it. Set by whichever Import menu item was tapped, read
@@ -216,19 +189,14 @@ struct NotebookDetailView: View {
     @State var selectedPhotoItem: PhotosPickerItem?
     #endif
 
-    @State var isPresenting = false
     /// Page audio (`NotebookDetailView+Audio.swift`). The controller keeps
     /// recording across page turns; the bar shows on request or while recording.
     @State var audio = PageAudioController()
     @State var showAudioBar = false
     #if targetEnvironment(macCatalyst) || canImport(UIKit)
-    /// The page's strokes for the playback veil; rebuilt, never per frame.
-    @State var timelineStrokes: [InkTimelineStroke] = []
     /// Replay Page's sheet.
     @State var replaySource: ReplaySource?
     #endif
-    /// Present mode's laser pointer: a fading trail, nothing drawn or saved.
-    @State var laserPointerOn = false
     @State var showingGoToPage = false
     @State var goToPageText = ""
     /// The drawing toolbar lives in the navigation bar's principal slot, on
@@ -306,10 +274,7 @@ struct NotebookDetailView: View {
         .navigationTitle(notebook.title)
         #if targetEnvironment(macCatalyst) || canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(isPresenting ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(isPresenting)
         #endif
-        .ignoresSafeArea(.all, edges: isPresenting ? .all : [])
         #if targetEnvironment(macCatalyst) || canImport(UIKit)
         .background(ContentPopGate())
         #endif
@@ -317,10 +282,6 @@ struct NotebookDetailView: View {
             SearchIndexer.shared.notebookOpened()
             openFirstPage()
             applyToolState()
-            if initialShowsPageMap, !didOpenInitialPageMap {
-                didOpenInitialPageMap = true
-                Task { @MainActor in showingPageMap = true }
-            }
         }
         .onDisappear {
             SearchIndexer.shared.notebookClosed()
@@ -330,11 +291,6 @@ struct NotebookDetailView: View {
         }
         #if targetEnvironment(macCatalyst) || canImport(UIKit)
         .onChange(of: currentPage?.id) { _, newID in audioPageChanged(to: newID) }
-        .onChange(of: audio.playingRecording?.id) { _, _ in refreshTimelineStrokes() }
-        .onChange(of: canvasPageID) { _, _ in refreshTimelineStrokes() }
-        .onChange(of: canvasIsDirty) { _, dirty in
-            if !dirty, audio.playingRecording != nil { refreshTimelineStrokes() }
-        }
         .sheet(item: $replaySource) { StrokeReplayView(source: $0) }
         #endif
         #if targetEnvironment(macCatalyst) || canImport(UIKit)
@@ -428,7 +384,7 @@ struct NotebookDetailView: View {
             }
 
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                if currentPage != nil, !isPresenting {
+                if currentPage != nil {
                     Button { withAnimation(Motion.snappy) { showAudioBar.toggle() } } label: {
                         Image(systemName: "waveform")
                             .foregroundStyle(audio.isRecording ? Color.red : Color.accentColor)
@@ -438,7 +394,7 @@ struct NotebookDetailView: View {
                     .help("Record or play audio for this page")
                 }
 
-                if let page = currentPage, page.type != "whiteboard", !isPresenting {
+                if let page = currentPage, page.type != "whiteboard" {
                     Button { withAnimation(Motion.snappy) { toggleZoomWindow() } } label: {
                         Image(systemName: "rectangle.and.text.magnifyingglass")
                             .symbolVariant(zoomWindow.isOn ? .fill : .none)
@@ -447,20 +403,6 @@ struct NotebookDetailView: View {
                     .accessibilityValue(zoomWindow.isOn ? "On" : "Off")
                     .help("Write in a magnified window")
                 }
-
-                if aiEnabled {
-                    Button { showingStudyPanel.toggle() } label: {
-                        Image(systemName: "sparkles")
-                    }
-                    .accessibilityLabel("Study")
-                    .help("Study this page or notebook with AI")
-                }
-
-                Button { showingPageMap = true } label: {
-                    Image(systemName: "point.3.connected.trianglepath.dotted")
-                }
-                .accessibilityLabel("Page Map")
-                .help("Page Map")
 
                 Button {
                     togglePageSidebar()
@@ -534,23 +476,17 @@ struct NotebookDetailView: View {
                 Label("Outline", systemImage: "list.bullet.indent")
             }
             Button {
-                enterPresentationMode()
-            } label: {
-                Label("Present", systemImage: "play.rectangle")
-            }
-            Button {
                 if let page = currentPage { openReplay(for: page) }
             } label: {
                 Label("Replay Page", systemImage: "play.circle")
             }
-            .disabled(isPresenting || currentPage == nil)
+            .disabled(currentPage == nil)
             Button {
                 showingReview = true
             } label: {
                 Label(dueTapeCount > 0 ? "Review (\(dueTapeCount) due)" : "Review",
                       systemImage: "rectangle.stack")
             }
-            .disabled(isPresenting)
             if !tapeCache.isEmpty {
                 Button {
                     hideAllTape.toggle()
@@ -565,7 +501,7 @@ struct NotebookDetailView: View {
                 Label("Go to Page…", systemImage: "arrow.right.doc.on.clipboard")
             }
             .keyboardShortcut("g", modifiers: .command)
-            .disabled(isPresenting || sortedPages.count < 2)
+            .disabled(sortedPages.count < 2)
             Menu {
                 Section {
                     ForEach(PageTemplate.options, id: \.id) { option in
@@ -592,8 +528,6 @@ struct NotebookDetailView: View {
         bodyBase
         .sheet(isPresented: $showingPageGrid) {
             PageGridView(pages: sortedPages, documentsByPageID: documentsByPageID,
-                         transclusionsByPageID: Self.thumbnailTransclusions(hosts: sortedPages, links: allLinks,
-                                                                            notebooks: allNotebooks),
                          currentPageID: currentPage?.id,
                          onOpen: { id in jumpToPage(withID: id) },
                          onDelete: { ids in deletePages(withIDs: ids) },
@@ -613,41 +547,9 @@ struct NotebookDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingPageMap) {
-            NotebookGraphView(pages: sortedPages, links: allLinks,
-                              positions: notebook.graphPositions,
-                              onMove: { id, point in
-                                  notebook.setGraphPosition(point, forPageID: id)
-                                  saveMetadata("Failed to save the Page Map")
-                              },
-                              goneNodeIDs: goneNodeIDs,
-                              documents: documentsByPageID,
-                              foreignPages: foreignPagesForPageMap()) { id in
-                showingPageMap = false
-                jumpToPage(withID: id)
-            }
-        }
         #if targetEnvironment(macCatalyst) || canImport(UIKit)
-        .inspector(isPresented: Binding(
-            get: { showingStudyPanel && aiEnabled && !isCompactWidth },
-            set: { showingStudyPanel = $0 }
-        )) {
-            studyPanel.inspectorColumnWidth(min: 320, ideal: 380, max: 480)
-        }
-        .sheet(isPresented: Binding(
-            get: { showingStudyPanel && aiEnabled && isCompactWidth },
-            set: { showingStudyPanel = $0 }
-        )) {
-            studyPanel.presentationDetents([.medium, .large])
-        }
         .sheet(isPresented: $showingStickerPicker) {
             StickerPickerView { symbol in addSticker(symbol) }
-        }
-        .sheet(isPresented: $showingNodePicker) {
-            NodePickerSheet { node in
-                showingNodePicker = false
-                if let page = currentPage { addTransclusion(of: node, onto: page) }
-            }
         }
         .fullScreenCover(isPresented: $showingReview) {
             ReviewView(notebookTitle: notebook.title, queue: reviewQueue())
@@ -657,13 +559,9 @@ struct NotebookDetailView: View {
         }
         .sheet(item: $linkNeedingDestination, onDismiss: removeUnfinishedLinks) { link in
             LinkDestinationPickerView(pages: sortedPages, documentsByPageID: documentsByPageID,
-                                      notebooks: allNotebooks, links: allLinks,
-                                      currentNotebookID: notebook.id) { destinationID, nodeID in
-                if let nodeID, let node = allLinks.first(where: { $0.id == nodeID }) {
-                    Links.setDestination(link, toNode: node, in: modelContext)
-                } else {
-                    Links.setDestination(link, toPage: destinationID, in: modelContext)
-                }
+                                      notebooks: allNotebooks,
+                                      currentNotebookID: notebook.id) { destinationID in
+                Links.setDestination(link, toPage: destinationID, in: modelContext)
             }
         }
         // The only `.fileImporter` on this view - see `showingFileImporter`.
@@ -734,24 +632,6 @@ struct NotebookDetailView: View {
         } message: {
             Text("A named page is listed in the notebook's outline.")
         }
-        .alert("Make Node", isPresented: Binding(
-            get: { nodeDraft != nil },
-            set: { if !$0 { nodeDraft = nil } }
-        )) {
-            TextField("Name", text: $nodeTitleText)
-            Button("Cancel", role: .cancel) { nodeDraft = nil }
-            Button("Make") { commitNodeDraft() }
-        } message: {
-            Text("A named piece of ink you can link to from anywhere.")
-        }
-        .alert("Rename Node", isPresented: Binding(
-            get: { nodeToRename != nil },
-            set: { if !$0 { nodeToRename = nil } }
-        )) {
-            TextField("Name", text: $renameNodeText)
-            Button("Cancel", role: .cancel) { nodeToRename = nil }
-            Button("Save") { commitRenameNode() }
-        }
         .onChange(of: nodeSetKey, initial: true) { refreshNodeCache() }
         .task(id: goneNodesKey) { await refreshGoneNodes() }
         .alert("Export", isPresented: Binding(
@@ -776,7 +656,6 @@ struct NotebookDetailView: View {
             onCopyAsImage: { inkSelection.copySelectionAsImage() },
             onConvertToText: { convertSelectionToText(on: page) },
             onLinkTo: paged ? { linkSelection() } as (() -> Void)? : nil,
-            onMakeNode: paged ? { beginMakeNode(on: page) } as (() -> Void)? : nil,
             onTape: paged ? { makeTape(on: page) } as (() -> Void)? : nil
         )
     }
@@ -786,7 +665,7 @@ struct NotebookDetailView: View {
         ZStack(alignment: .topTrailing) {
             HStack(spacing: 0) {
                 if let page = currentPage {
-                    if pageSidebarVisible && !isCompactWidth && !isPresenting {
+                    if pageSidebarVisible && !isCompactWidth {
                         pageSidebar
                     }
                     canvasSection(for: page)
@@ -799,7 +678,7 @@ struct NotebookDetailView: View {
                             // completely covered by it. Drawing is disabled
                             // during adjust anyway, so there's nothing to
                             // lose by standing it down.
-                            if !drawingToolbarInNavigationBar && !isPresenting && adjustingImageFrame == nil {
+                            if !drawingToolbarInNavigationBar && adjustingImageFrame == nil {
                                 // GeometryReader gives the bar the canvas
                                 // area to clamp its dragging within, which
                                 // is also what keeps it inside the canvas,
@@ -814,7 +693,7 @@ struct NotebookDetailView: View {
                         .overlay(alignment: .bottomTrailing) {
                             // Page position, moved off the navigation bar
                             // to make room for the drawing toolbar there.
-                            if !isPresenting && !sortedPages.isEmpty && !zoomWindowVisible {
+                            if !sortedPages.isEmpty && !zoomWindowVisible {
                                 Text("Page \(currentPageIndex + 1) of \(sortedPages.count)")
                                     .font(.footnote.weight(.medium))
                                     .foregroundStyle(.primary)
@@ -831,7 +710,7 @@ struct NotebookDetailView: View {
                         }
 
                         .overlay(alignment: .bottom) {
-                            if pendingDeletion != nil && showingDeletionBanner && !isPresenting {
+                            if pendingDeletion != nil && showingDeletionBanner {
                                 HStack(spacing: 14) {
                                     Text("Page deleted")
                                     Button("Undo", action: undoPendingDeletion)
@@ -845,9 +724,9 @@ struct NotebookDetailView: View {
                                 .padding(.bottom, 12)
                             }
                         }
-                        .overlay(alignment: .bottomLeading) { connectionsPanel }
+                        .overlay(alignment: .bottomLeading) { linkedFromStrip }
                         .overlay(alignment: .leading) {
-                            if pageSidebarVisible && isCompactWidth && !isPresenting {
+                            if pageSidebarVisible && isCompactWidth {
                                 pageSidebar.shadow(color: .black.opacity(0.25), radius: 10, x: 2)
                             }
                         }
@@ -868,44 +747,6 @@ struct NotebookDetailView: View {
                         #endif
                 } else {
                     ProgressView("Loading…")
-                }
-            }
-
-            // Presentation mode is a chrome toggle on this SAME view, not a
-            // separate modal — a fullScreenCover would mount a brand-new
-            // PencilCanvasView backed by the same PKCanvasView instance,
-            // which re-parents that UIView into the modal's hierarchy and
-            // never returns it on dismiss (the pen/canvas going blank after
-            // exiting presentation mode). Toggling visibility in place keeps
-            // canvasView mounted exactly once, always.
-            if isPresenting && laserPointerOn {
-                // Above the canvas and taking every touch, so nothing can
-                // be drawn while it is on. Below the buttons.
-                LaserPointerOverlay()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if isPresenting {
-                HStack(spacing: 0) {
-                    Button {
-                        laserPointerOn.toggle()
-                    } label: {
-                        Label("Laser", systemImage: laserPointerOn ? "circle.fill" : "circle.dotted")
-                            .labelStyle(.iconOnly)
-                            .font(.title)
-                            .foregroundStyle(laserPointerOn ? Color.red : Color.secondary)
-                            .padding(.vertical)
-                            .padding(.horizontal, Space.s)
-                    }
-                    .accessibilityLabel("Laser")
-                    .accessibilityValue(laserPointerOn ? "On" : "Off")
-                    Button {
-                        isPresenting = false
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title)
-                            .foregroundStyle(.secondary)
-                            .padding()
-                    }
                 }
             }
         }
@@ -934,9 +775,7 @@ struct NotebookDetailView: View {
                 }
                 .allowsHitTesting(false)
             }
-            timelineLayer(for: page, pageSize: CGSize(width: WhiteboardCanvasView.boardSize,
-                                                      height: WhiteboardCanvasView.boardSize))
-            if toolState.activeKind == .lasso && !isPresenting {
+            if toolState.activeKind == .lasso {
                 // Same overlay as a paged page, drawn in board coordinates.
                 let board = CGSize(width: WhiteboardCanvasView.boardSize, height: WhiteboardCanvasView.boardSize)
                 PageViewportLayer(viewport: viewport, pageSize: board) { scale in
@@ -1024,7 +863,7 @@ struct NotebookDetailView: View {
                     guard toolState.activeKind != .lasso else { return }
                     beginAdjustingImage(on: page, at: viewport.pagePoint(from: location))
                 },
-                onFillTap: toolState.activeKind == .fill && !isPresenting ? { location in
+                onFillTap: toolState.activeKind == .fill ? { location in
                     performFill(at: viewport.pagePoint(from: location), on: page)
                 } : nil,
                 onPencilDoubleTap: togglePencilEraser,
@@ -1039,12 +878,11 @@ struct NotebookDetailView: View {
                     jumpToPage(at: target)
                     return true
                 } : nil,
-                fingerDrawing: fingerDrawing,
-                isRulerActive: toolState.rulerActive
+                fingerDrawing: fingerDrawing
             )
 
 
-            if toolState.activeKind == .lasso && !isPresenting {
+            if toolState.activeKind == .lasso {
                 // The loop and the selection box, in page space like the
                 // ink they're around.
                 PageViewportLayer(viewport: viewport, pageSize: pageSize) { scale in
@@ -1084,17 +922,10 @@ struct NotebookDetailView: View {
                     onRequestLinkDestinationChange: { link in linkNeedingDestination = link },
                     onDeleteTextBlock: { block in deleteTextBlock(block, on: page) },
                     goneNodeIDs: goneNodeIDs,
-                    onRenameNode: { beginRenameNode($0) },
-                    onShowPageMap: { showingPageMap = true },
-                    onDeleteNode: { deleteNode($0, on: page) },
-                    onOpenTransclusionSource: { jumpToPage(withID: $0) },
-                    onRemoveTransclusion: { removeTransclusion($0, on: page) },
                     hideAllTape: hideAllTape,
                     onRemoveTape: { deleteTape($0, on: page) }
                 )
             }
-
-            timelineLayer(for: page, pageSize: pageSize)
 
             if zoomWindowVisible {
                 // The area the Zoom Window shows, in page space; its grip
@@ -1167,36 +998,15 @@ struct NotebookDetailView: View {
         return (try? modelContext.fetch(FetchDescriptor<Page>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
     }
 
-    /// The pages `pageID` links out to (other than itself), fetched by id for
-    /// the same reason as `pagesLinking(to:)`.
-    func pagesLinked(from pageID: UUID) -> [Page] {
-        let ids = Array(Set(allLinks.lazy.filter { $0.sourcePageID == pageID && $0.destinationPageID != pageID }
-            .map(\.destinationPageID)))
-        guard !ids.isEmpty else { return [] }
-        return (try? modelContext.fetch(FetchDescriptor<Page>(predicate: #Predicate { ids.contains($0.id) }))) ?? []
-    }
-
-    /// The open page's connections (M2): who links here, where it links to,
-    /// and its nodes, in one collapsible card.
+    /// The pages that link to the open one, so a link is followed both ways.
     @ViewBuilder
-    var connectionsPanel: some View {
-        if !isPresenting, currentPage != nil {
-            ConnectionsPanel(
-                count: connections.count,
-                expanded: $connectionsExpanded,
-                linkedFrom: connections.linkedFrom,
-                linksTo: connections.linksTo,
-                nodes: connections.nodes.map { .init(id: $0.id, title: $0.title, isGone: goneNodeIDs.contains($0.id)) },
-                onSelectPage: { jumpToPage(withID: $0) },
-                onOpenPageMap: { showingPageMap = true },
-                pageID: currentPage?.id,
-                notebookID: notebook.id,
-                onLinkSimilar: { destination in
-                    guard let source = currentPage?.id else { return }
-                    Links.addPageLink(from: source, to: destination, in: modelContext)
-                    refreshConnections()
-                })
-                .onChange(of: connectionsKey, initial: true) { refreshConnections() }
+    var linkedFromStrip: some View {
+        if let page = currentPage {
+            LinkedFromStrip(sources: LinkedFromStrip.sources(linkingTo: page.id, links: allLinks,
+                                                             pages: pagesLinking(to: page.id)
+                                                                 .filter { $0.id != pendingDeletion?.pageID }),
+                            currentNotebookID: notebook.id,
+                            onSelect: { jumpToPage(withID: $0) })
         }
     }
 
@@ -1289,10 +1099,6 @@ struct NotebookDetailView: View {
         // all 200 before showing anything. `PageSidebarReorderList` keeps the
         // LazyVStack and owns reordering (see PageSidebarReorder.swift).
         let documents = documentsByPageID
-        // Resolved once for the whole strip, not per cell (a cell fetching
-        // them would be a query per cell).
-        let transclusionsByPage = Self.thumbnailTransclusions(hosts: sortedPages, links: allLinks,
-                                                              notebooks: allNotebooks)
         // Mid-drag the cells scale the bitmap they have; the
         // re-render at the new size happens once, on release.
         let liveWidth = livePageSidebarWidth
@@ -1314,8 +1120,7 @@ struct NotebookDetailView: View {
                                           importedDocuments: documents[page.id] ?? [],
                                           isSelected: index == currentPageIndex,
                                           height: PageSidebarMetrics.thumbnailHeight(sidebarWidth: liveWidth, aspect: aspect),
-                                          renderHeight: PageSidebarMetrics.thumbnailHeight(sidebarWidth: storedWidth, aspect: aspect),
-                                          transclusions: transclusionsByPage[page.id] ?? [])
+                                          renderHeight: PageSidebarMetrics.thumbnailHeight(sidebarWidth: storedWidth, aspect: aspect))
                             .overlay(alignment: .topTrailing) {
                                 if page.isBookmarked == true {
                                     Image(systemName: "bookmark.fill")

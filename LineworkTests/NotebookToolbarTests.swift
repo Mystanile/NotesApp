@@ -158,7 +158,7 @@ final class NotebookToolbarTests: XCTestCase {
             if all.isEmpty { throw XCTSkip("this simulator exposes no accessibility tree") }
             let names = all.compactMap(\.accessibilityLabel)
             print("[toolbar] \(Int(size.width)) labels: \(names)")
-            for needed in ["Share", "More", "Page Map", "Pages", "Insert", "Undo", "Redo", "Pen", "Eraser"] {
+            for needed in ["Share", "More", "Pages", "Insert", "Undo", "Redo", "Pen", "Eraser"] {
                 XCTAssertTrue(names.contains(needed), "\(needed) missing at \(Int(size.width)) wide: \(names)")
             }
             for old in ["Save", "Import", "Outline", "Present"] {

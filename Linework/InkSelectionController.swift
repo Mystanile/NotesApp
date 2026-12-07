@@ -52,7 +52,7 @@ final class InkSelectionController: NSObject {
     /// After every committed edit, for the autosave.
     @ObservationIgnored var onDrawingChanged: () -> Void = {}
     /// The screen's side of the edit menu (Colour, Copy as Image, Convert to
-    /// Text, Link, Make Node). Refreshed by the detail view as it renders;
+    /// Text, Link). Refreshed by the detail view as it renders;
     /// the menu reads it when it opens.
     @ObservationIgnored var menuActions = SelectionMenuActions()
     func setMenuActions(_ actions: SelectionMenuActions) { menuActions = actions }
