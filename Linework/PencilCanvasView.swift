@@ -709,7 +709,8 @@ enum UITestProbe {
         probe.accessibilityValue = "\(canvas.drawing.strokes.count) strokes; zoom \(String(format: "%.3f", z)); "
             + "offset \(r(canvas.contentOffset.x)),\(r(canvas.contentOffset.y)); inset \(r(canvas.contentInset.left)),\(r(canvas.contentInset.top)); "
             + "ink page \(r(b.minX)),\(r(b.minY)),\(r(b.width)),\(r(b.height)); ink window \(r(window.minX)),\(r(window.minY)),\(r(window.width)),\(r(window.height)); "
-            + "frame \(r(canvas.frame.minX)),\(r(canvas.frame.minY)),\(r(canvas.frame.width)),\(r(canvas.frame.height)); content \(r(canvas.contentSize.width)),\(r(canvas.contentSize.height))"
+            + "frame \(r(canvas.frame.minX)),\(r(canvas.frame.minY)),\(r(canvas.frame.width)),\(r(canvas.frame.height)); content \(r(canvas.contentSize.width)),\(r(canvas.contentSize.height)); "
+            + "heights \(canvas.drawing.strokes.map { String(r($0.renderBounds.height)) }.joined(separator: ","))"
     }
 }
 #else

@@ -233,15 +233,7 @@ final class ShapeHoldRecognizer: UIGestureRecognizer {
 
     @objc private func holdTimerFired() {
         timer = nil
-        guard activeTouch != nil, !didHold else { return }
-        // Moved since this was scheduled: come back when the pencil has
-        // been still for the whole duration.
-        let remaining = holdDuration - (CACurrentMediaTime() - anchorTime)
-        if remaining > 0.01 {
-            scheduleTimer(after: remaining)
-        } else {
-            checkForHold()
-        }
+        checkForHold()
     }
 
     private func stopTimer() {
@@ -253,7 +245,17 @@ final class ShapeHoldRecognizer: UIGestureRecognizer {
     /// and has actually drawn something.
     private func checkForHold() {
         guard activeTouch != nil, !didHold else { return }
-        guard CACurrentMediaTime() - anchorTime >= holdDuration else { return }
+        // Not still for long enough yet - the pencil moved since the timer
+        // was set, or the timer fired a few milliseconds early. Come back
+        // for exactly what's left. This used to give up silently when
+        // under 10 ms remained, and a stroke that ended just before the
+        // first timer fired never snapped however long it was held (Dec 6,
+        // 2026, ShapeUITests.testHoldAfterAFastStroke).
+        let remaining = holdDuration - (CACurrentMediaTime() - anchorTime)
+        guard remaining <= 0 else {
+            if timer == nil { scheduleTimer(after: max(remaining, 0.005)) }
+            return
+        }
         // A still pencil that hasn't drawn anything yet is a dot, not a
         // shape being held.
         guard ShapeRecognizer.pathLength(points) >= ShapeRecognizer.minimumPathLength / max(zoomScale, 0.1) else { return }
