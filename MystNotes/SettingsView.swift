@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.toolType) private var toolType = "pen"
     @AppStorage(AppSettings.Keys.inkWidth) private var inkWidth: Double = 4
     @AppStorage(AppSettings.Keys.fingerDrawing) private var fingerDrawing = false
+    @AppStorage(AppSettings.Keys.batterySaver) private var batterySaver = true
     @AppStorage(AppSettings.Keys.template) private var defaultTemplate = "blank"
     @AppStorage(AppSettings.Keys.appearance) private var appearance = "system"
     @AppStorage(AppSettings.Keys.paperColor) private var paperColor = PaperColor.white.rawValue
@@ -57,6 +58,8 @@ struct SettingsView: View {
                 ColorPicker("Default Ink Color", selection: inkColorBinding)
                 Stepper("Ink Width: \(Int(inkWidth)) pt", value: $inkWidth, in: 1...20)
                 Toggle("Draw with Finger", isOn: $fingerDrawing)
+                Toggle("Battery Saver", isOn: $batterySaver)
+                    .help("Skips handwriting search indexing and the hang monitor. Restart the app after changing.")
             } header: {
                 Text("Pen")
             } footer: {

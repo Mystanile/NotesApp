@@ -89,7 +89,11 @@ struct NotebookDetailView: View {
     @State var currentPageIndex: Int = 0
     @State var canUndo = false
     @State var canRedo = false
-    @State var autosaveTask: Task<Void, Never>?
+    /// Changes every stroke; kept out of @State so a stroke doesn't re-render this screen.
+    @State var autosave = AutosaveState()
+    var autosaveTask: Task<Void, Never>? {
+        get { autosave.task } nonmutating set { autosave.task = newValue }
+    }
     let drawingStore = DrawingStore.live
 
     // Which page's ink the canvas currently holds, and whether the user has
@@ -102,16 +106,22 @@ struct NotebookDetailView: View {
     // following, so the next save would have written one page's ink into
     // another's file.
     @State var canvasPageID: UUID?
-    @State var canvasIsDirty = false
+    var canvasIsDirty: Bool {
+        get { autosave.canvasIsDirty } nonmutating set { autosave.canvasIsDirty = newValue }
+    }
     /// The modifiedAt our own last save stamped, so the "page changed
     /// under us" reload below can tell a pull from our autosave. Reloading
     /// after every autosave would reinstall the canvas mid-stroke.
-    @State var ownSaveDate: Date?
+    var ownSaveDate: Date? {
+        get { autosave.ownSaveDate } nonmutating set { autosave.ownSaveDate = newValue }
+    }
     /// The ink record as the canvas last had it - when it loaded, or when
     /// this device last wrote it. A reload is only for ink that changed
     /// under the canvas (a pull); anything else on the page redraws from
     /// the models by itself.
-    @State var loadedInkStamp: InkStamp?
+    var loadedInkStamp: InkStamp? {
+        get { autosave.loadedInkStamp } nonmutating set { autosave.loadedInkStamp = newValue }
+    }
     /// The page sidebar's visibility and width, persisted (`AppSettings`)
     /// so a strip you hid or dragged bigger stays that way - across page
     /// turns, notebooks, windows and launches.
@@ -1488,4 +1498,11 @@ struct NotebookDetailView: View {
 
 
 
+}
+
+final class AutosaveState {
+    var task: Task<Void, Never>?
+    var canvasIsDirty = false
+    var ownSaveDate: Date?
+    var loadedInkStamp: InkStamp?
 }

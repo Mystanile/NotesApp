@@ -214,7 +214,9 @@ extension NotebookDetailView {
         // 2x, composite it, recognize - every single second for as long as
         // anyone kept writing, every one of them thrown away by the next
         // stroke.
-        HandwritingIndexer.shared.schedule(pageToIndex, modelContext: modelContext)
+        if !(UserDefaults.standard.object(forKey: AppSettings.Keys.batterySaver) as? Bool ?? true) {
+            HandwritingIndexer.shared.schedule(pageToIndex, modelContext: modelContext)
+        }
     }
 
     func refreshUndoRedoState() {

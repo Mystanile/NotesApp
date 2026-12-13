@@ -345,7 +345,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
         MXMetricManager.shared.add(self)
         AppLog.trimOnLaunch()
         AppLog.note("launch", "MystNotes \(DiagnosticsExport.appVersion) started")
-        MainThreadWatchdog.start()
+        if !(UserDefaults.standard.object(forKey: "batterySaver") as? Bool ?? true) { MainThreadWatchdog.start() }
     }
 
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
