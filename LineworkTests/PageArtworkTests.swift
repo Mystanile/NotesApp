@@ -788,6 +788,9 @@ extension PageArtworkTests {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(storeURL.path, &db), SQLITE_OK)
         defer { sqlite3_close(db) }
+        // The container above closes its connection lazily; wait for its
+        // lock rather than failing on it ("database is locked", Dec 6, 2026).
+        sqlite3_busy_timeout(db, 2000)
         XCTAssertEqual(sqlite3_exec(db, "UPDATE ZIMPORTEDDOCUMENT SET ZPAGE = 999999 WHERE ZFILEREF = 'orphan.png'", nil, nil, nil), SQLITE_OK,
                        String(cString: sqlite3_errmsg(db)))
         XCTAssertEqual(sqlite3_changes(db), 1, "the fixture row was rewritten")

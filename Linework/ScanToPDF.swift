@@ -64,7 +64,8 @@ struct DocumentScannerView: UIViewControllerRepresentable {
     var onFinish: ([UIImage]) -> Void
     var onCancel: () -> Void
 
-    static var isAvailable: Bool { VNDocumentCameraViewController.isSupported }
+    /// Asked once: the toolbar reads it on every render.
+    static let isAvailable: Bool = VNDocumentCameraViewController.isSupported
 
     func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
         let controller = VNDocumentCameraViewController()

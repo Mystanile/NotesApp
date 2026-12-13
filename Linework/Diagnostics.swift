@@ -126,6 +126,25 @@ nonisolated enum MainThreadWatchdog {
     private static var idleModeSince = Date()
     private static var reportedSpin = false
     private static var reportedMode = false
+    /// True while the main run loop sleeps waiting for an event. A
+    /// sleeping run loop can't be hung, so it isn't pinged: four pings a
+    /// second woke an idle app for nothing, all day (Dec 6, 2026).
+    private static var mainAsleep = false
+    nonisolated(unsafe) private static let wakeCondition = NSCondition()
+
+    /// Blocks while the main run loop sleeps, for at most `limit`. True if
+    /// it is still asleep.
+    private static func waitWhileMainAsleep(upTo limit: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(limit)
+        wakeCondition.lock(); defer { wakeCondition.unlock() }
+        while isMainAsleep, wakeCondition.wait(until: deadline) {}
+        return isMainAsleep
+    }
+
+    private static var isMainAsleep: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return mainAsleep
+    }
 
     static func checkpoint(_ label: String) {
         lock.lock(); defer { lock.unlock() }
@@ -198,10 +217,13 @@ nonisolated enum MainThreadWatchdog {
                 // Checked after the sleep so a pause that arrived during it
                 // sends no further ping; state is reset on the way out.
                 if waitWhilePaused() { clearState(); continue }
+                // Asleep: wait for it to wake rather than waking it. The
+                // stuck-mode check below still runs every few seconds.
+                let asleep = waitWhileMainAsleep(upTo: modeThreshold)
                 lock.lock()
                 if pingSent == nil {
                     let busy = Date().timeIntervalSince(lastIdle)
-                    if busy >= spinThreshold, !reportedSpin {
+                    if !asleep, busy >= spinThreshold, !reportedSpin {
                         reportedSpin = true
                         let note = "main run loop answering but not idle for \(Int(busy * 1000)) ms (no frames drawn); last checkpoint '\(lastCheckpoint)'"
                         lock.unlock()
@@ -246,6 +268,10 @@ nonisolated enum MainThreadWatchdog {
                     lock.unlock()
                     continue   // still waiting for the last ping
                 }
+                // Only a main thread that has been awake a whole poll is
+                // worth a ping; one that just woke for its own reasons
+                // isn't stalling, and pinging it is a wake of our own.
+                if asleep || Date().timeIntervalSince(lastIdle) < pollInterval { lock.unlock(); continue }
                 pingSent = Date()
                 pingCount += 1
                 lock.unlock()
@@ -271,6 +297,15 @@ nonisolated enum MainThreadWatchdog {
     }
 
     private static func installIdleObserver() {
+        // After waking: "busy since" starts now, and the watchdog can look.
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, Int.min) { _, _ in
+            lock.lock()
+            mainAsleep = false
+            lastIdle = Date()
+            lock.unlock()
+            wakeCondition.lock(); wakeCondition.broadcast(); wakeCondition.unlock()
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), wake, .commonModes)
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, Int.max) { _, _ in
             let mode = CFRunLoopCopyCurrentMode(CFRunLoopGetMain()).map { $0.rawValue as String } ?? "?"
             let now = Date()
@@ -278,6 +313,7 @@ nonisolated enum MainThreadWatchdog {
             let spun = reportedSpin ? now.timeIntervalSince(lastIdle) : nil
             let heldMode = reportedMode ? idleMode : nil
             lastIdle = now
+            mainAsleep = true
             reportedSpin = false
             if mode != idleMode { idleMode = mode; idleModeSince = now; reportedMode = false }
             lock.unlock()

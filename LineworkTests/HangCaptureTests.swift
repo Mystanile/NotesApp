@@ -44,8 +44,26 @@ final class HangCaptureTests: XCTestCase {
         XCTAssertEqual(MainThreadWatchdog.pingsSent, before, "no pings while paused")
 
         MainThreadWatchdog.resume()
-        try await Task.sleep(nanoseconds: UInt64((interval * 4 + 0.3) * 1_000_000_000))
+        // Pings go only to a main thread that is busy: keep it busy.
+        deliberatelyBlockMainThread(seconds: interval * 4 + 0.3)
+        try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertGreaterThan(MainThreadWatchdog.pingsSent, before, "pings resume")
+    }
+
+    /// An idle app is not woken: a main run loop asleep waiting for events
+    /// gets no pings (it used to get four a second, forever).
+    func testNoPings_whileTheMainRunLoopSleeps() async throws {
+        MainThreadWatchdog.start()
+        let interval = MainThreadWatchdog.pollInterval
+        try await Task.sleep(nanoseconds: UInt64((interval * 2) * 1_000_000_000))
+        let before = MainThreadWatchdog.pingsSent
+        nonisolated(unsafe) var wakes = 0
+        let counter = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, 0) { _, _ in wakes += 1 }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), counter, .commonModes)
+        try await Task.sleep(nanoseconds: UInt64((interval * 8) * 1_000_000_000))
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), counter, .commonModes)
+        print("WAKES \(wakes) in \(interval * 8) s; pings \(MainThreadWatchdog.pingsSent - before)")
+        XCTAssertLessThanOrEqual(MainThreadWatchdog.pingsSent - before, 2, "an idle main thread was pinged")
     }
 
     @inline(never)

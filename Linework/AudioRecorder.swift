@@ -118,6 +118,7 @@ final class PageAudioController: NSObject, AVAudioPlayerDelegate, AVAudioRecorde
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
             try session.setActive(true)
+            sessionIsActive = true
             #endif
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("recording-\(UUID().uuidString).m4a")
@@ -379,12 +380,19 @@ final class PageAudioController: NSObject, AVAudioPlayerDelegate, AVAudioRecorde
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
+        sessionIsActive = true
         #endif
     }
 
+    /// Whether this controller turned the audio session on. Deactivating
+    /// is a synchronous round trip to the media server; closing any
+    /// notebook paid for it on the main thread, audio or not.
+    @ObservationIgnored private var sessionIsActive = false
+
     private func deactivateSession() {
         #if os(iOS) || targetEnvironment(macCatalyst)
-        guard !isRecording, !isPlaying else { return }
+        guard sessionIsActive, !isRecording, !isPlaying else { return }
+        sessionIsActive = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }
